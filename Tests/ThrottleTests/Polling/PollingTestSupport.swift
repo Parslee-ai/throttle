@@ -425,6 +425,7 @@ struct PollingFixture {
     let cache: StatusCache
     let anthropic: MockUsageProvider
     let openai: MockUsageProvider
+    let antigravity: MockUsageProvider
     let scheduler: PollScheduler
     let settings: PollSettings
     /// The scheduler's credential resolver: a real `TokenRefresher` when
@@ -487,12 +488,13 @@ struct PollingFixture {
         cache = StatusCache(clock: clock, staleAfter: settings.staleAfter)
         anthropic = MockUsageProvider(provider: .anthropic, clock: clock)
         openai = MockUsageProvider(provider: .openai, clock: clock)
+        antigravity = MockUsageProvider(provider: .antigravity, clock: clock)
         resolver = refreshingTokens
             ? TokenRefresher(now: { clock.now() }) as any CredentialResolving
             : PassthroughCredentialResolver()
         scheduler = PollScheduler(
             store: store,
-            providers: [.anthropic: anthropic, .openai: openai],
+            providers: [.anthropic: anthropic, .openai: openai, .antigravity: antigravity],
             resolver: resolver,
             cache: cache,
             settings: settings,
@@ -519,10 +521,14 @@ struct PollingFixture {
     }
 
     func mock(for provider: Provider) -> MockUsageProvider {
-        provider == .anthropic ? anthropic : openai
+        switch provider {
+        case .anthropic: return anthropic
+        case .openai: return openai
+        case .antigravity: return antigravity
+        }
     }
 
-    var totalFetches: Int { anthropic.fetchCount + openai.fetchCount }
+    var totalFetches: Int { anthropic.fetchCount + openai.fetchCount + antigravity.fetchCount }
 
     func entry(_ account: Account) async -> CachedStatus? {
         await cache.entry(for: account.id)

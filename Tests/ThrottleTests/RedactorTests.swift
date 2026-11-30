@@ -41,6 +41,21 @@ final class RedactorTests: XCTestCase {
         XCTAssertEqual(Redactor.redact(SampleSecret.openAIKey), "[redacted]")
     }
 
+    func testRedactsGoogleOAuthTokens() {
+        XCTAssertEqual(
+            Redactor.redact("token \(FakeToken.googleAccess) invalid"),
+            "token [redacted] invalid"
+        )
+        XCTAssertEqual(
+            Redactor.redact("refresh=\(FakeToken.googleRefresh)"),
+            "refresh=[redacted]"
+        )
+        XCTAssertEqual(
+            Redactor.redact("Bearer \(FakeToken.googleAccess)"),
+            "[redacted]"
+        )
+    }
+
     func testRedactsEveryOccurrence() {
         let out = Redactor.redact("Bearer aaaaaaaa then Bearer bbbbbbbb")
         XCTAssertEqual(out, "[redacted] then [redacted]")

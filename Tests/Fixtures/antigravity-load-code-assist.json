@@ -1,0 +1,11 @@
+{
+  "cloudaicompanionProject": "example-companion-project",
+  "currentTier": {
+    "id": "standard-tier",
+    "name": "Antigravity"
+  },
+  "paidTier": {
+    "id": "g1-pro-tier",
+    "name": "Google AI Pro"
+  }
+}

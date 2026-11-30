@@ -168,4 +168,11 @@ final class BackoffPolicyTests: XCTestCase {
         policy.seed(providerHorizons: [.anthropic: t0.addingTimeInterval(1_200)], now: t0)
         XCTAssertEqual(horizon(policy, a, .anthropic), 1_200, "a later horizon extends")
     }
+
+    func testAntigravityRateLimitIsPerAccount() {
+        var policy = BackoffPolicy()
+        policy.record(outcome: .rateLimited(retryAfter: 600), for: a, provider: .antigravity, now: t0)
+        XCTAssertEqual(horizon(policy, a, .antigravity), 600)
+        XCTAssertNil(horizon(policy, b, .antigravity), "sibling Antigravity account stays unaffected")
+    }
 }

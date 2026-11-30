@@ -41,8 +41,9 @@ Preconditions:
   grouped and numbered), `popup-states-*` (stale, signed out, forbidden, rate
   limited, error), `popup-wrap-*` (more windows than fit, lanes),
   `popup-claude-above-codex-*` and `popup-parsed-claude-*` (real parsed payloads
-  share the first column), `popup-eight-*` and `popup-scrolling-*` (long lists),
-  `panel-development-*` (the Debug footer).
+  share the first column), `popup-three-providers-*` (Claude, Codex, and
+  Antigravity rows with windows, lanes, and banked reset kinds), `popup-eight-*`
+  and `popup-scrolling-*` (long lists), `panel-development-*` (the Debug footer).
 - **Proof.** The live record and PNG for the empty state; the named hosted PNGs
   for rows. `ColorsTests`, `FormattingTests` and `AccountOrderTests` assert the
   bands, labels and order the PNGs show.

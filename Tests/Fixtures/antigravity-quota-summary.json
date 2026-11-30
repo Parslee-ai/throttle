@@ -1,0 +1,42 @@
+{
+  "groups": [
+    {
+      "displayName": "Primary Models",
+      "buckets": [
+        {
+          "bucketId": "primary-5h",
+          "displayName": "5-hour Limit",
+          "window": "5h",
+          "remainingFraction": 0.72,
+          "resetTime": "2026-12-01T21:00:00Z"
+        },
+        {
+          "bucketId": "primary-weekly",
+          "displayName": "Weekly Limit",
+          "window": "7d",
+          "remainingFraction": 0.45,
+          "resetTime": "2026-12-06T12:00:00Z"
+        }
+      ]
+    },
+    {
+      "displayName": "Partner Models",
+      "buckets": [
+        {
+          "bucketId": "partner-5h",
+          "displayName": "Partner 5h",
+          "window": "5h",
+          "remainingFraction": 0.90,
+          "resetTime": "2026-12-01T20:00:00Z"
+        },
+        {
+          "bucketId": "partner-weekly",
+          "displayName": "Partner Weekly",
+          "window": "7d",
+          "remainingFraction": 0.60,
+          "resetTime": "2026-12-07T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}

@@ -21,6 +21,13 @@ final class URLAllowlistTests: XCTestCase {
         "claude.com",
         "chatgpt.com",
         "auth.openai.com",
+        // Antigravity (Google OAuth, Cloud Code quota summary / loadCodeAssist /
+        // banked resets, userinfo fallback, and OOB paste callback).
+        "accounts.google.com",
+        "oauth2.googleapis.com",
+        "www.googleapis.com",
+        "daily-cloudcode-pa.googleapis.com",
+        "antigravity.google",
         // The user-initiated update check (ISC-179/189): the release listing
         // on api.github.com and the package download on github.com. The
         // download's redirect hosts are bare host names, not URL literals.

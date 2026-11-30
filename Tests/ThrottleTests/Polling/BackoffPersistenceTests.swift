@@ -28,7 +28,11 @@ final class BackoffPersistenceTests: XCTestCase {
     }
 
     func testFileHoldsOnlyProviderKeysAndDates() throws {
-        let data = try BackoffPersistence.encode([.anthropic: t0, .openai: t0.addingTimeInterval(60)])
+        let data = try BackoffPersistence.encode([
+            .anthropic: t0,
+            .openai: t0.addingTimeInterval(60),
+            .antigravity: t0.addingTimeInterval(120),
+        ])
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(Set(object.keys), Set(Provider.allCases.map(\.rawValue)))
         for value in object.values {

@@ -35,6 +35,11 @@ enum CredentialImport {
     /// The Codex CLI config directory, overridable with `CODEX_HOME`.
     static let codexAuthFileName = "auth.json"
 
+    /// The Antigravity CLI token file under `~/.gemini/` (used when file-based
+    /// token storage is active) and its macOS Keychain account/service names.
+    static let antigravityTokenFileName = "jetski-standalone-oauth-token"
+    static let antigravityKeychainService = "gemini"
+
     // MARK: Claude Code
 
     /// Every Claude Code login found in the login Keychain. The exact service
@@ -197,5 +202,91 @@ enum CredentialImport {
             label += " (\(plan))"
         }
         return ImportCandidate(provider: .openai, label: label, credential: credential)
+    }
+
+    // MARK: Antigravity CLI
+
+    /// Reads the Antigravity CLI login from macOS Keychain (or the file-based
+    /// fallback `~/.gemini/jetski-standalone-oauth-token`). Called only on an
+    /// explicit user click and never writes back.
+    static func antigravityCandidates(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        readKeychain: Bool = true
+    ) -> [ImportCandidate] {
+        var candidates: [ImportCandidate] = []
+        var seenTokens: Set<String> = []
+
+        if readKeychain {
+            let pairs: [(String, String?)] = [
+                (antigravityKeychainService, antigravityTokenFileName),
+                (antigravityTokenFileName, antigravityKeychainService),
+            ]
+            for (service, account) in pairs {
+                if let data = keychainData(service: service, account: account),
+                   let candidate = parseAntigravityToken(data),
+                   seenTokens.insert(candidate.credential.accessToken).inserted {
+                    candidates.append(candidate)
+                }
+            }
+        }
+
+        let file = antigravityTokenFile(home: home)
+        if let data = try? Data(contentsOf: file),
+           let candidate = parseAntigravityToken(data),
+           seenTokens.insert(candidate.credential.accessToken).inserted {
+            candidates.append(candidate)
+        }
+
+        return candidates
+    }
+
+    /// `~/.gemini/jetski-standalone-oauth-token`.
+    static func antigravityTokenFile(home: URL) -> URL {
+        home.appendingPathComponent(".gemini", isDirectory: true)
+            .appendingPathComponent(antigravityTokenFileName)
+    }
+
+    /// Parses Antigravity CLI's `StoredToken` JSON: either the nested
+    /// `{"token":{"access_token":...,"refresh_token":...,"expiry":...},"id_token":...,"user_tier":...}`
+    /// shape or a flat `{"access_token":...}` object.
+    static func parseAntigravityToken(_ data: Data) -> ImportCandidate? {
+        guard let json = try? JSONSerialization.jsonObject(with: data),
+              let root = json as? [String: Any] else {
+            return nil
+        }
+        let tokenObject = (root["token"] as? [String: Any]) ?? root
+        guard let accessToken = tokenObject["access_token"] as? String, !accessToken.isEmpty else {
+            return nil
+        }
+        let refreshToken = (tokenObject["refresh_token"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let idToken = ((root["id_token"] as? String) ?? (tokenObject["id_token"] as? String))
+            .flatMap { $0.isEmpty ? nil : $0 }
+
+        let expiryField: (present: Bool, value: Any?)
+        if tokenObject.keys.contains("expiry") {
+            expiryField = (true, tokenObject["expiry"])
+        } else if tokenObject.keys.contains("expires_at") {
+            expiryField = (true, tokenObject["expires_at"])
+        } else {
+            expiryField = (false, nil)
+        }
+        let expiresAt = AntigravityUsageParser.parseReset(expiryField.value, present: expiryField.present).date
+
+        let idClaims = idToken.flatMap(JWTClaims.decode)
+        let credential = AccountCredential(
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+            expiresAt: expiresAt,
+            accountID: nil,
+            scopes: AntigravityEndpoints.scopes,
+            idToken: idToken
+        )
+
+        var label = idClaims?.email ?? "Antigravity CLI login"
+        if let rawTier = root["user_tier"] as? String, !rawTier.isEmpty {
+            let plan = AntigravityProfileParser.planLabel(fromTierID: rawTier) ?? rawTier
+            label += " (\(plan))"
+        }
+        return ImportCandidate(provider: .antigravity, label: label, credential: credential)
     }
 }

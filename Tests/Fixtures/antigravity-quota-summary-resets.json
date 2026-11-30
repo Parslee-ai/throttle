@@ -1,0 +1,43 @@
+{
+  "groups": [
+    {
+      "displayName": "Primary Models",
+      "buckets": [
+        {
+          "bucketId": "primary-5h",
+          "displayName": "5-hour Limit",
+          "window": "5h",
+          "remainingFraction": 0.0,
+          "resetTime": "2026-12-01T21:00:00Z"
+        },
+        {
+          "bucketId": "primary-weekly",
+          "displayName": "Weekly Limit",
+          "window": "7d",
+          "remainingFraction": 0.25,
+          "resetTime": "2026-12-06T12:00:00Z"
+        }
+      ]
+    }
+  ],
+  "bankedResets": [
+    {
+      "resetId": "reset-full-soon",
+      "displayLabel": "Full reset",
+      "expireTime": "2027-01-15T00:00:00Z",
+      "claimable": true,
+      "ineligibleReason": "QUOTA_SUMMARY_BANKED_RESET_INELIGIBLE_REASON_UNSPECIFIED",
+      "remainingCount": 2,
+      "bucketIds": ["primary-5h", "primary-weekly"]
+    },
+    {
+      "resetId": "reset-weekly-blocked",
+      "displayLabel": "7-day reset",
+      "expireTime": "2027-02-01T00:00:00Z",
+      "claimable": false,
+      "ineligibleReason": "QUOTA_SUMMARY_BANKED_RESET_INELIGIBLE_REASON_USAGE_BELOW_THRESHOLD",
+      "remainingCount": 1,
+      "bucketIds": ["primary-weekly"]
+    }
+  ]
+}

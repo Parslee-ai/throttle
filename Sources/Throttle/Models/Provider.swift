@@ -7,12 +7,14 @@ import Foundation
 enum Provider: String, Codable, CaseIterable, Sendable {
     case anthropic
     case openai
+    case antigravity
 
     /// The product name shown to the user, never the vendor name.
     var displayName: String {
         switch self {
         case .anthropic: return "Claude"
         case .openai: return "Codex"
+        case .antigravity: return "Antigravity"
         }
     }
 
@@ -21,6 +23,7 @@ enum Provider: String, Codable, CaseIterable, Sendable {
         switch self {
         case .anthropic: return "sparkles"
         case .openai: return "chevron.left.forwardslash.chevron.right"
+        case .antigravity: return "atom"
         }
     }
 
@@ -30,6 +33,7 @@ enum Provider: String, Codable, CaseIterable, Sendable {
         switch self {
         case .anthropic: return true
         case .openai: return false
+        case .antigravity: return true
         }
     }
 
@@ -45,6 +49,7 @@ enum Provider: String, Codable, CaseIterable, Sendable {
         switch self {
         case .anthropic: return "Claude Code"
         case .openai: return "Codex CLI"
+        case .antigravity: return "Antigravity CLI"
         }
     }
 }
