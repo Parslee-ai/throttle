@@ -10,7 +10,7 @@ final class NoForeignWritesTests: XCTestCase {
 
     /// Credential stores that belong to other apps. Reading them is the
     /// user-initiated import; writing them is the bug.
-    private let foreignStoreMarkers = ["auth.json", "Claude Code-credentials"]
+    private let foreignStoreMarkers = ["auth.json", "Claude Code-credentials", "jetski-standalone-oauth-token"]
 
     private let writeMarkers = ["write(", "createFile", "SecItemAdd", "SecItemUpdate", "SecItemDelete"]
 

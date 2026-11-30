@@ -8,10 +8,12 @@ import Foundation
 struct ProviderRegistry: Sendable {
     private let anthropic: AnthropicProvider
     private let openAI: OpenAIProvider
+    private let antigravity: AntigravityProvider
 
     init(client: HTTPClient = URLSessionHTTPClient(), diagnostics: Diagnostics? = nil) {
         anthropic = AnthropicProvider(client: client, diagnostics: diagnostics)
         openAI = OpenAIProvider(client: client, diagnostics: diagnostics)
+        antigravity = AntigravityProvider(client: client, diagnostics: diagnostics)
     }
 
     /// The usage adapter for a provider.
@@ -19,6 +21,7 @@ struct ProviderRegistry: Sendable {
         switch provider {
         case .anthropic: return anthropic
         case .openai: return openAI
+        case .antigravity: return antigravity
         }
     }
 
@@ -32,16 +35,17 @@ struct ProviderRegistry: Sendable {
         switch provider {
         case .anthropic: return AnthropicLogin(client: client, provider: anthropic)
         case .openai: return OpenAILogin(client: client, provider: openAI)
+        case .antigravity: return AntigravityLogin(client: client, provider: antigravity)
         }
     }
 
     /// Whether the provider's import source could exist on this Mac. A
     /// file-existence check at most; nothing is read until the user imports
-    /// (ISC-137). The Claude Code source lives in the Keychain, where checking
-    /// is the same as reading, so it is always offered.
+    /// (ISC-137). Keychain-backed sources (Claude Code, Antigravity CLI) are
+    /// always offered because checking the Keychain is the same as reading it.
     func importSourceExists(for provider: Provider) -> Bool {
         switch provider {
-        case .anthropic:
+        case .anthropic, .antigravity:
             return true
         case .openai:
             let file = CredentialImport.codexAuthFile(
@@ -57,6 +61,7 @@ struct ProviderRegistry: Sendable {
         switch provider {
         case .anthropic: return CredentialImport.claudeCodeCandidates()
         case .openai: return CredentialImport.codexCandidates()
+        case .antigravity: return CredentialImport.antigravityCandidates()
         }
     }
 }

@@ -9,10 +9,12 @@ enum Redactor {
     private static let replacement = "[redacted]"
 
     /// Ordered on purpose: the `Bearer` pattern runs first so a bearer header
-    /// carrying a JWT collapses to a single marker instead of two.
+    /// carrying a JWT or Google token collapses to a single marker instead of two.
     private static let patterns: [String] = [
         #"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"#,
         #"\bsk-[A-Za-z0-9._-]{4,}"#,
+        #"\bya29\.[A-Za-z0-9._-]{8,}"#,
+        #"\b1//[A-Za-z0-9._-]{8,}"#,
         #"\beyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+){0,2}"#,
     ]
 

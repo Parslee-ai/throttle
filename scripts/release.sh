@@ -266,7 +266,7 @@ write_release_notes() {
         fi
         printf 'Requires macOS 14 (Sonoma) or later.\n\n'
         printf '## Adding accounts\n\n'
-        printf 'Click the menu bar item, choose **Add account**, pick Claude or Codex, and complete the login in your browser. Accounts persist across relaunches.\n'
+        printf 'Click the menu bar item, choose **Add account**, pick Claude, Codex, or Antigravity, and complete the login in your browser. Accounts persist across relaunches.\n'
     } > "$NOTES_PATH"
     ok "  release notes: $NOTES_PATH"
 }

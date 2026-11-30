@@ -5,10 +5,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 Throttle is a native macOS menu bar app that reads subscription usage limits for
-Claude and Codex accounts and shows them at a glance. Polling is read-only
-against both providers: it never sends a prompt and never spends quota to learn
-quota. The one exception is spending a banked limit reset, which happens only
-when the user clicks **Use reset** in the detail window and confirms.
+Claude, Codex, and Antigravity accounts and shows them at a glance. Polling is
+read-only against all three providers: it never sends a prompt and never spends
+quota to learn quota. The one exception is spending a banked limit reset, which
+happens only when the user clicks **Use reset** in the detail window and confirms.
 
 Swift 6 language mode, SwiftUI, `MenuBarExtra`, macOS 14 minimum. Bundle
 identifier `ai.parslee.throttle`, `LSUIElement` true, so there is no Dock icon
@@ -89,8 +89,9 @@ Rules that hold this seam in place:
   dropping the 5-hour limit; the Anthropic parser ignores it in both shapes
   whatever its percent or reset, so Claude rows show no 5-hour window. The
   adapter does this, never the UI.
-- Adding a third provider means a new case on `Provider` and a new file under
-  `Providers/`. If it needs anything else, the seam has leaked.
+- Adding another provider means a new case on `Provider`, a registry entry in
+  `ProviderRegistry`, and an adapter under `Providers/`. If it needs anything
+  in `UI/` or `App/`, the seam has leaked.
 
 ### Banked resets
 
@@ -107,17 +108,19 @@ the detail window reaches it; no poll, timer, wake, or launch does.
   own grants at the click and never spends another kind in its place.
 - **Client name.** Claude account requests (usage, profile, reset) identify as
   the Claude Code CLI (`AnthropicEndpoints.accountUserAgent`), because the
-  provider reports banked resets to that client only. This is undocumented and
-  may stop working. The token exchange keeps Throttle's own name.
+  provider reports banked resets to that client only. Antigravity account
+  requests identify as `antigravity/2.0.0 (throttle)`
+  (`AntigravityEndpoints.accountUserAgent`). Both are undocumented and may stop
+  working. OAuth token exchanges keep Throttle's own name.
 - **No read inside a spend.** The adapter never reads usage to spend. With no
   reading this launch it sends nothing and answers `needsFreshReading`, and
   the scheduler reads the account through its normal path.
 - **Idempotency key.** Every attempt carries an `attemptID`. A resend after a
   forced refresh, and a user retry after a couldn't-reach result, reuse it, so a
   reset that went through is never spent twice. For a provider with a
-  `resetRetryWindow` (Claude: ten minutes from the first send), an unanswered
-  attempt can be retried only inside it; past it, or once a retry is refused,
-  nothing is offered until a later reading succeeds.
+  `resetRetryWindow` (Claude and Antigravity: ten minutes from the first send),
+  an unanswered attempt can be retried only inside it; past it, or once a retry
+  is refused, nothing is offered until a later reading succeeds.
 - **One reset per account at a time.** A second attempt while one runs sends
   nothing. Each send is bounded by `PollScheduler.resetTimeout`.
 - **Auth.** The credential comes from the poller's resolver. A 401 forces one

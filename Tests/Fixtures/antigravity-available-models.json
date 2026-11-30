@@ -1,0 +1,19 @@
+{
+  "models": {
+    "model-alpha": {
+      "displayName": "Alpha Pro",
+      "quotaInfo": {
+        "remainingFraction": 0.80,
+        "resetTime": "2026-12-01T20:00:00Z"
+      }
+    },
+    "model-beta": {
+      "displayName": "Beta Flash",
+      "quotaInfo": {
+        "remainingFraction": 0.35,
+        "resetTime": "2026-12-01T21:30:00Z",
+        "window": "5h"
+      }
+    }
+  }
+}

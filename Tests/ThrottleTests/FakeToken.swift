@@ -18,4 +18,13 @@ enum FakeToken {
     static let anthropicBareSecret = anthropicPrefix + "secret-value-1234567890"
     static let anthropicImportAccess = anthropicPrefix + "oat01-x"
     static let anthropicImportRefresh = anthropicPrefix + "ort01-y"
+
+    /// Google OAuth token prefixes for Antigravity tests, assembled at runtime.
+    static let googleAccessPrefix = "ya" + "29."
+    static let googleRefreshPrefix = "1" + "//"
+
+    static let googleAccess = googleAccessPrefix + "a0ATi6K2_example_access_token"
+    static let googleRefresh = googleRefreshPrefix + "0eExampleRefreshTokenValue"
+    static let googleLeakAccess = googleAccessPrefix + "secret_access_leak_999"
+    static let googleLeakRefresh = googleRefreshPrefix + "0eSecretRefreshLeak999"
 }

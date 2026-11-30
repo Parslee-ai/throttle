@@ -39,7 +39,8 @@ final class ProviderRegistryTests: XCTestCase {
         for root in roots {
             let enumerator = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
             for case let url as URL in enumerator where url.pathExtension == "swift" {
-                for line in try RepoAudit.lines(in: url) where line.contains(".anthropic") || line.contains(".openai") {
+                for line in try RepoAudit.lines(in: url)
+                where line.contains(".anthropic") || line.contains(".openai") || line.contains(".antigravity") {
                     offenders.append(line.location)
                 }
             }

@@ -1,14 +1,13 @@
 # Throttle
 
-A macOS menu bar app that shows how much of your Claude and Codex subscription
-limits you have left, across every account you own, at a glance.
+A macOS menu bar app that shows how much of your Claude, Codex, and Antigravity
+subscription limits you have left, across every account you own, at a glance.
 
-Both providers meter usage in rolling windows. Claude has a weekly window and a
-separate weekly window per top-tier model. Codex has a weekly window, plus
-occasional extra lanes, and it has switched a shorter window on and off before;
-Throttle shows whatever windows a provider reports. Today the only way to read
-any of them is to open a session logged in to that one account. Throttle reads
-them all and keeps them in the menu bar.
+All three providers meter usage in rolling windows. Claude has a weekly window
+and a separate weekly window per top-tier model. Codex has a weekly window plus
+occasional extra lanes. Antigravity reports rolling quota windows (typically
+5-hour and weekly) plus optional secondary model groups. Throttle shows whatever
+windows a provider reports and keeps every account in the menu bar.
 
 The bar shows one account at a time: the provider glyph, the account's number,
 and each window as a short tag with the percent left, such as
@@ -27,9 +26,9 @@ banked limit reset: when an account has resets available, its row shows a
 confirm. An account may hold more than one kind of reset, such as a full reset
 and a refill for one model; the row shows how many of each are left, and
 Throttle spends the one you click. It then reads that account's limits again
-and shows the provider's fresh numbers. If a Claude reset gets no answer, you
-can retry it for ten minutes and the retry can never spend a second one; after
-that, Throttle offers nothing until it has read the account again.
+and shows the provider's fresh numbers. If a Claude or Antigravity reset gets no
+answer, you can retry it for ten minutes and the retry can never spend a second
+one; after that, Throttle offers nothing until it has read the account again.
 
 ## Install
 
@@ -84,49 +83,49 @@ Releases page instead.
 
 ## Adding accounts
 
-Click the menu bar item, then **Add account**, and choose **Claude** or
-**Codex**. Throttle opens that provider's real login page in your default
-browser. Sign in there, approve the request, and the account appears in the
-list. There is no embedded web view and no password is ever typed into Throttle.
+Click the menu bar item, then **Add account**, and choose **Claude**,
+**Codex**, or **Antigravity**. Throttle opens that provider's real login page in
+your default browser. Sign in there, approve the request, and the account
+appears in the list. There is no embedded web view and no password is ever typed
+into Throttle.
 
 You log in once per account. Throttle stores the resulting tokens in your
 macOS Keychain and refreshes them on its own from then on. If a refresh ever
 fails, the account stays in the list and shows a **Log in again** button rather
 than disappearing or showing stale numbers as if they were current.
 
-Add as many accounts as you like, from either provider or both. Accounts are
-grouped by provider; within a provider the order is yours to set by dragging
-rows, and the menu bar rotates in that same order.
+Add as many accounts as you like across any provider. Accounts are grouped by
+provider; within a provider the order is yours to set by dragging rows, and the
+menu bar rotates in that same order.
 
 ## What Throttle reads
 
-Throttle calls exactly two usage endpoints, once per account per poll:
+Throttle calls one usage endpoint per account per poll:
 
 | Provider | Endpoint |
 | --- | --- |
 | Claude | `https://api.anthropic.com/api/oauth/usage` |
 | Codex | `https://chatgpt.com/backend-api/wham/usage` |
+| Antigravity | `https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` |
 
-**Both endpoints are undocumented.** Neither vendor publishes them, supports
-them, or promises they will keep working. They can change shape or disappear
-without notice, and if that happens Throttle will show an error on the affected
-accounts until it is updated. This is the tradeoff for reading subscription
-usage at all: there is no official API for it.
+**These endpoints are undocumented.** None of the vendors publishes or supports
+them; they can change shape or disappear without notice, and Throttle will show
+an error on affected accounts until updated. This is the tradeoff for reading
+subscription usage when no official API exists.
 
-Throttle's requests for a Claude account identify as the Claude Code CLI,
-because Claude reports banked resets to that client only. This is undocumented
-too and may stop working.
+Claude requests identify as the Claude Code CLI (required for banked resets);
+Antigravity requests carry an Antigravity client header and fall back to
+`fetchAvailableModels` when the quota summary returns no buckets. Both are
+undocumented and may stop working.
 
 Throttle polls every five minutes per account by default, never faster than
 once a minute, and backs off when a provider asks it to. The ten-second menu bar
 rotation reads cached data and never triggers a network request.
 
-Nothing leaves your Mac except those two requests, a profile read for each
-Claude account, a reset you confirm, the OAuth token exchanges, and, only
-when you click **Check for Updates**, the update check against this
-repository's GitHub Releases. Reset ids are never written to disk, the
-diagnostics log included. There is no analytics, no crash reporting, and no
-automatic update check.
+Nothing leaves your Mac except those usage reads, a per-launch profile read for
+Claude and Antigravity, confirmed resets, OAuth token exchanges, and (only on
+click) GitHub Releases update checks. Reset and project ids are never written to
+disk. There is no analytics, crash reporting, or automatic update check.
 
 ## Building from source
 

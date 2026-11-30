@@ -2,20 +2,21 @@ import XCTest
 @testable import Throttle
 
 final class ProviderTests: XCTestCase {
-    /// ISC-40: exactly two provider cases, no more, no fewer.
-    func testExactlyTwoProviders() {
-        XCTAssertEqual(Provider.allCases.count, 2)
-        XCTAssertEqual(Set(Provider.allCases), [.anthropic, .openai])
+    /// ISC-40 / ISC-533: three provider cases — Claude, Codex, and Antigravity.
+    func testExactlyThreeProviders() {
+        XCTAssertEqual(Provider.allCases, [.anthropic, .openai, .antigravity])
     }
 
     func testRawValuesAreStableStorageKeys() {
         XCTAssertEqual(Provider.anthropic.rawValue, "anthropic")
         XCTAssertEqual(Provider.openai.rawValue, "openai")
+        XCTAssertEqual(Provider.antigravity.rawValue, "antigravity")
     }
 
     func testDisplayNamesAreProductNames() {
         XCTAssertEqual(Provider.anthropic.displayName, "Claude")
         XCTAssertEqual(Provider.openai.displayName, "Codex")
+        XCTAssertEqual(Provider.antigravity.displayName, "Antigravity")
     }
 
     /// ISC-41: the "Add account" menu is built by iterating `allCases`, so every

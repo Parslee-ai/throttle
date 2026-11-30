@@ -182,11 +182,11 @@ struct BackoffPolicy: Hashable, Sendable {
     }
 
     /// Anthropic rate limits the caller, so its 429 is provider-wide. OpenAI
-    /// rate limits the account (ISC-99).
+    /// and Antigravity rate limit the account (ISC-99).
     private static func rateLimitScope(for provider: Provider) -> RateLimitScope {
         switch provider {
         case .anthropic: return .provider
-        case .openai: return .account
+        case .openai, .antigravity: return .account
         }
     }
 

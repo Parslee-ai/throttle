@@ -162,7 +162,7 @@ struct DetailWindow: View {
         VStack(spacing: 8) {
             Text("No accounts yet")
                 .font(.headline)
-            Text("Use “Add account” to sign in to a Claude or Codex subscription. The menu bar rotates through every account you add.")
+            Text("Use “Add account” to sign in to a \(Self.providerListText) subscription. The menu bar rotates through every account you add.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -170,6 +170,16 @@ struct DetailWindow: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity)
+    }
+
+    private static var providerListText: String {
+        let names = Provider.allCases.map(\.displayName)
+        switch names.count {
+        case 0: return "supported"
+        case 1: return names[0]
+        case 2: return "\(names[0]) or \(names[1])"
+        default: return names.dropLast().joined(separator: ", ") + ", or " + names.last!
+        }
     }
 
     private var footer: some View {

@@ -111,4 +111,58 @@ final class CredentialImportTests: XCTestCase {
         XCTAssertEqual(CredentialImport.codexAuthFile(environment: ["CODEX_HOME": "/opt/codex"], home: home).path, "/opt/codex/auth.json")
         XCTAssertEqual(CredentialImport.codexAuthFile(environment: ["CODEX_HOME": ""], home: home).path, "/Users/example/.codex/auth.json")
     }
+
+    // MARK: Antigravity CLI token
+
+    func testParsesAntigravityStoredTokenAndReadsFileWithoutWriting() throws {
+        let geminiDir = directory.appendingPathComponent(".gemini", isDirectory: true)
+        try FileManager.default.createDirectory(at: geminiDir, withIntermediateDirectories: true)
+        let idToken = AuthTestSupport.unsignedJWT(["email": "ag-cli@example.com"])
+        let json = """
+        {
+          "token": {
+            "access_token": "\(FakeToken.googleAccess)",
+            "refresh_token": "\(FakeToken.googleRefresh)",
+            "expiry": "2027-01-01T00:00:00Z"
+          },
+          "id_token": "\(idToken)",
+          "project_id": "cli-proj",
+          "user_tier": "g1-pro-tier"
+        }
+        """
+        let file = geminiDir.appendingPathComponent(CredentialImport.antigravityTokenFileName)
+        try Data(json.utf8).write(to: file)
+        let before = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+
+        let candidates = CredentialImport.antigravityCandidates(home: directory, readKeychain: false)
+        XCTAssertEqual(candidates.count, 1)
+        let candidate = try XCTUnwrap(candidates.first)
+        XCTAssertEqual(candidate.provider, .antigravity)
+        XCTAssertEqual(candidate.label, "ag-cli@example.com (AI Pro)")
+        XCTAssertEqual(candidate.credential.accessToken, FakeToken.googleAccess)
+        XCTAssertEqual(candidate.credential.refreshToken, FakeToken.googleRefresh)
+        XCTAssertEqual(candidate.credential.scopes, AntigravityEndpoints.scopes)
+        XCTAssertNotNil(candidate.credential.expiresAt)
+
+        let after = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        XCTAssertEqual(before, after)
+        XCTAssertEqual(try Data(contentsOf: file), Data(json.utf8))
+    }
+
+    func testAntigravityRejectsMissingAccessToken() {
+        XCTAssertNil(CredentialImport.parseAntigravityToken(Data(#"{"token":{"refresh_token":"r"}}"#.utf8)))
+        XCTAssertNil(CredentialImport.parseAntigravityToken(Data("not json".utf8)))
+    }
+
+    func testParsesFlatAntigravityTokenJSON() throws {
+        let flat = """
+        {"access_token":"\(FakeToken.googleAccess)","refresh_token":"\(FakeToken.googleRefresh)","expires_at":"2027-02-01T00:00:00Z"}
+        """
+        let candidate = try XCTUnwrap(CredentialImport.parseAntigravityToken(Data(flat.utf8)))
+        XCTAssertEqual(candidate.provider, .antigravity)
+        XCTAssertEqual(candidate.label, "Antigravity CLI login")
+        XCTAssertEqual(candidate.credential.accessToken, FakeToken.googleAccess)
+        XCTAssertEqual(candidate.credential.refreshToken, FakeToken.googleRefresh)
+        XCTAssertNotNil(candidate.credential.expiresAt)
+    }
 }
