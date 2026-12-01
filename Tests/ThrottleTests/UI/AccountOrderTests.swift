@@ -139,4 +139,38 @@ final class AccountOrderTests: XCTestCase {
         after = applyStoreMove(after, id: store[4].id, to: index)
         XCTAssertEqual(displayEmails(after), ["a0@example.com", "a2@example.com", "a4@example.com", "o1@example.com", "o3@example.com"])
     }
+
+    @MainActor
+    func testDropPlanAndPayloadFiltering() {
+        let a0 = UIFixtures.account("a0@example.com", provider: .anthropic, sortIndex: 0)
+        let a1 = UIFixtures.account("a1@example.com", provider: .anthropic, sortIndex: 1)
+        let a2 = UIFixtures.account("a2@example.com", provider: .anthropic, sortIndex: 2)
+        let other = UIFixtures.account("o0@example.com", provider: .openai, sortIndex: 3)
+        let entries = [
+            AccountOrder.Entry(number: 1, account: a0),
+            AccountOrder.Entry(number: 2, account: a1),
+            AccountOrder.Entry(number: 3, account: a2),
+        ]
+
+        // Dragging downward shows indicator at bottom and places after target.
+        XCTAssertEqual(
+            AccountsPanel.dropPlan(sourceID: a0.id, targetID: a1.id, in: entries),
+            AccountsPanel.DropPlan(from: 0, destination: 2, edge: .bottom)
+        )
+        // Dragging upward shows indicator at top and places before target.
+        XCTAssertEqual(
+            AccountsPanel.dropPlan(sourceID: a2.id, targetID: a0.id, in: entries),
+            AccountsPanel.DropPlan(from: 2, destination: 0, edge: .top)
+        )
+        // Same-row and cross-section drops are rejected.
+        XCTAssertNil(AccountsPanel.dropPlan(sourceID: a1.id, targetID: a1.id, in: entries))
+        XCTAssertNil(AccountsPanel.dropPlan(sourceID: other.id, targetID: a0.id, in: entries))
+
+        // Only prefixed payloads from this process parse as row IDs.
+        let prefix = "throttle-test-nonce:"
+        XCTAssertEqual(AccountsPanel.parseDragPayload(prefix + a0.id.uuidString, prefix: prefix), a0.id)
+        XCTAssertNil(AccountsPanel.parseDragPayload(a0.id.uuidString, prefix: prefix))
+        XCTAssertNil(AccountsPanel.parseDragPayload("random text from Safari", prefix: prefix))
+        XCTAssertNil(AccountsPanel.parseDragPayload(nil, prefix: prefix))
+    }
 }

@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What the account list can ask its owner to do, per account.
 struct AccountsPanelActions {
@@ -42,10 +44,44 @@ struct AccountsPanel: View {
     var resetGates: [UUID: ResetGate] = [:]
 
     @State private var contentHeight: CGFloat?
-    @State private var draggedAccountID: UUID?
-    @State private var dropTargetID: UUID?
+    @State private var dropTarget: DropTarget?
 
     private var sections: [AccountOrder.Section] { AccountOrder.sections(accounts) }
+
+    /// Per-launch nonce prefix on the drag pasteboard payload so external text
+    /// drags from other apps can never target or highlight account rows.
+    private static let dragPrefix = "throttle-account-row:\(UUID().uuidString):"
+
+    struct DropTarget: Equatable {
+        enum Edge: Equatable { case top, bottom }
+        let entryID: UUID
+        let edge: Edge
+    }
+
+    struct DropPlan: Equatable {
+        let from: Int
+        let destination: Int
+        let edge: DropTarget.Edge
+    }
+
+    /// Computes the `onMove` indices and visual insertion edge for dragging
+    /// `sourceID` onto `targetID` within `entries`, or `nil` for same-row or
+    /// cross-section drags.
+    static func dropPlan(sourceID: UUID, targetID: UUID, in entries: [AccountOrder.Entry]) -> DropPlan? {
+        guard sourceID != targetID,
+              let from = entries.firstIndex(where: { $0.id == sourceID }),
+              let to = entries.firstIndex(where: { $0.id == targetID }) else {
+            return nil
+        }
+        let destination = to > from ? to + 1 : to
+        let edge: DropTarget.Edge = from < to ? .bottom : .top
+        return DropPlan(from: from, destination: destination, edge: edge)
+    }
+
+    static func parseDragPayload(_ raw: String?, prefix: String = dragPrefix) -> UUID? {
+        guard let raw, raw.hasPrefix(prefix) else { return nil }
+        return UUID(uuidString: String(raw.dropFirst(prefix.count)))
+    }
 
     var body: some View {
         ScrollView(.vertical) {
@@ -54,41 +90,21 @@ struct AccountsPanel: View {
                     header(for: section, isFirst: offset == 0)
                     ForEach(section.entries) { entry in
                         row(for: entry, in: section)
-                            .draggable(entry.id.uuidString) {
-                                Text(entry.account.displayName)
-                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-                                    .onAppear { draggedAccountID = entry.id }
+                            .onDrag {
+                                NSItemProvider(object: (Self.dragPrefix + entry.id.uuidString) as NSString)
                             }
-                            .dropDestination(for: String.self) { items, _ in
-                                defer {
-                                    draggedAccountID = nil
-                                    dropTargetID = nil
-                                }
-                                guard let raw = items.first,
-                                      let sourceID = UUID(uuidString: raw),
-                                      let from = section.entries.firstIndex(where: { $0.id == sourceID }),
-                                      let to = section.entries.firstIndex(where: { $0.id == entry.id }),
-                                      from != to else {
-                                    return false
-                                }
-                                let destination = to > from ? to + 1 : to
-                                actions.moveInSection(section.provider, IndexSet(integer: from), destination)
-                                return true
-                            } isTargeted: { targeted in
-                                if targeted {
-                                    dropTargetID = entry.id
-                                } else if dropTargetID == entry.id {
-                                    dropTargetID = nil
-                                }
-                            }
-                            .overlay(alignment: .top) {
-                                if dropTargetID == entry.id,
-                                   let dragged = draggedAccountID,
-                                   dragged != entry.id,
-                                   section.entries.contains(where: { $0.id == dragged }) {
+                            .onDrop(
+                                of: [UTType.plainText],
+                                delegate: AccountRowDropDelegate(
+                                    entryID: entry.id,
+                                    section: section,
+                                    dragPrefix: Self.dragPrefix,
+                                    dropTarget: $dropTarget,
+                                    onMove: actions.moveInSection
+                                )
+                            )
+                            .overlay(alignment: dropTarget?.entryID == entry.id && dropTarget?.edge == .bottom ? .bottom : .top) {
+                                if dropTarget?.entryID == entry.id {
                                     Rectangle()
                                         .fill(Color.accentColor)
                                         .frame(height: 2)
@@ -104,7 +120,7 @@ struct AccountsPanel: View {
             })
         }
         .onPreferenceChange(ContentHeightKey.self) { height in
-            if height > 0 { contentHeight = height }
+            contentHeight = height > 0 ? height : nil
         }
         .frame(height: min(contentHeight ?? estimatedHeight, PopupMetrics.maxListHeight))
     }
@@ -183,9 +199,66 @@ struct AccountsPanel: View {
     }
 }
 
+private struct AccountRowDropDelegate: DropDelegate {
+    let entryID: UUID
+    let section: AccountOrder.Section
+    let dragPrefix: String
+    @Binding var dropTarget: AccountsPanel.DropTarget?
+    let onMove: @MainActor (Provider, IndexSet, Int) -> Void
+
+    private func currentPlan() -> AccountsPanel.DropPlan? {
+        guard let sourceID = AccountsPanel.parseDragPayload(
+            NSPasteboard(name: .drag).string(forType: .string),
+            prefix: dragPrefix
+        ) else {
+            return nil
+        }
+        return AccountsPanel.dropPlan(sourceID: sourceID, targetID: entryID, in: section.entries)
+    }
+
+    func validateDrop(info: DropInfo) -> Bool {
+        currentPlan() != nil
+    }
+
+    func dropEntered(info: DropInfo) {
+        if let plan = currentPlan() {
+            dropTarget = AccountsPanel.DropTarget(entryID: entryID, edge: plan.edge)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard let plan = currentPlan() else {
+            if dropTarget?.entryID == entryID { dropTarget = nil }
+            return DropProposal(operation: .forbidden)
+        }
+        dropTarget = AccountsPanel.DropTarget(entryID: entryID, edge: plan.edge)
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        if dropTarget?.entryID == entryID {
+            dropTarget = nil
+        }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { dropTarget = nil }
+        guard let plan = currentPlan() else { return false }
+        let provider = section.provider
+        let move = onMove
+        Task { @MainActor in
+            move(provider, IndexSet(integer: plan.from), plan.destination)
+        }
+        return true
+    }
+}
+
 private struct ContentHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        // Sibling views inside `ScrollView` contribute `defaultValue` (0);
+        // `max` keeps the single `GeometryReader`'s reported height while
+        // still shrinking cleanly on every fresh layout pass.
         value = max(value, nextValue())
     }
 }
