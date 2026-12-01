@@ -161,7 +161,7 @@ extension PopupSnapshotTests {
         let view = Wrapper(holder: holder, now: resetNow)
 
         let image = try render(view, appearance: NSAppearance(named: .darkAqua)!) { hosting in
-            func findScroll(_ v: NSView) -> NSScrollView? {
+            @MainActor func findScroll(_ v: NSView) -> NSScrollView? {
                 if let s = v as? NSScrollView { return s }
                 for sub in v.subviews { if let s = findScroll(sub) { return s } }
                 return nil
