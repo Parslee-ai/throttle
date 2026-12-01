@@ -21,10 +21,13 @@ struct AccountsPanelActions {
 /// accounts, their cached statuses, their plans, and the time. `DetailWindow`
 /// feeds it from `AppModel`; the snapshot test feeds it fixtures.
 ///
-/// It is a `List`, so rows can be dragged into a new order within their
-/// section (ISC-92); on macOS `onMove` works without an edit mode. Each row
-/// reports its height so the window hugs the content up to
-/// `PopupMetrics.maxListHeight`, then scrolls.
+/// Uses an eager `VStack` inside `ScrollView` rather than a lazy `List`:
+/// macOS `List` (`NSTableView`) assigns offscreen rows a collapsed estimated
+/// height (`defaultMinListRowHeight`), which caused newly added rows at the
+/// bottom (past `PopupMetrics.maxListHeight`) to sit offscreen at 1 pt even
+/// when scrolled to the bottom. Throttle tracks at most a few dozen accounts,
+/// so eager layout gives the scroll view the exact document height on the first
+/// frame while rows stay reorderable within their section (ISC-92).
 struct AccountsPanel: View {
     let accounts: [Account]
     let statuses: [UUID: CachedStatus]
@@ -38,71 +41,89 @@ struct AccountsPanel: View {
     /// What an unsettled reset attempt leaves each account to offer.
     var resetGates: [UUID: ResetGate] = [:]
 
-    @State private var reportedHeights: [String: CGFloat] = [:]
+    @State private var contentHeight: CGFloat?
+    @State private var draggedAccountID: UUID?
+    @State private var dropTargetID: UUID?
 
     private var sections: [AccountOrder.Section] { AccountOrder.sections(accounts) }
 
     var body: some View {
-        List {
-            ForEach(Array(sections.enumerated()), id: \.element.id) { offset, section in
-                header(for: section, isFirst: offset == 0)
-                    .measured(Self.headerKey(offset))
-                    .listRowInsets(Self.rowInsets)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                ForEach(section.entries) { entry in
-                    row(for: entry, in: section)
-                        .measured(entry.id.uuidString)
-                        .listRowInsets(Self.rowInsets)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                }
-                .onMove { source, destination in
-                    actions.moveInSection(section.provider, source, destination)
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                ForEach(Array(sections.enumerated()), id: \.element.id) { offset, section in
+                    header(for: section, isFirst: offset == 0)
+                    ForEach(section.entries) { entry in
+                        row(for: entry, in: section)
+                            .draggable(entry.id.uuidString) {
+                                Text(entry.account.displayName)
+                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                                    .onAppear { draggedAccountID = entry.id }
+                            }
+                            .dropDestination(for: String.self) { items, _ in
+                                defer {
+                                    draggedAccountID = nil
+                                    dropTargetID = nil
+                                }
+                                guard let raw = items.first,
+                                      let sourceID = UUID(uuidString: raw),
+                                      let from = section.entries.firstIndex(where: { $0.id == sourceID }),
+                                      let to = section.entries.firstIndex(where: { $0.id == entry.id }),
+                                      from != to else {
+                                    return false
+                                }
+                                let destination = to > from ? to + 1 : to
+                                actions.moveInSection(section.provider, IndexSet(integer: from), destination)
+                                return true
+                            } isTargeted: { targeted in
+                                if targeted {
+                                    dropTargetID = entry.id
+                                } else if dropTargetID == entry.id {
+                                    dropTargetID = nil
+                                }
+                            }
+                            .overlay(alignment: .top) {
+                                if dropTargetID == entry.id,
+                                   let dragged = draggedAccountID,
+                                   dragged != entry.id,
+                                   section.entries.contains(where: { $0.id == dragged }) {
+                                    Rectangle()
+                                        .fill(Color.accentColor)
+                                        .frame(height: 2)
+                                        .padding(.horizontal, PopupMetrics.horizontalPadding)
+                                }
+                            }
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(GeometryReader { proxy in
+                Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
+            })
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .environment(\.defaultMinListRowHeight, 1)
-        .onPreferenceChange(RowHeightsKey.self) { heights in
-            reportedHeights = heights
+        .onPreferenceChange(ContentHeightKey.self) { height in
+            if height > 0 { contentHeight = height }
         }
-        .frame(height: min(listHeight, PopupMetrics.maxListHeight))
+        .frame(height: min(contentHeight ?? estimatedHeight, PopupMetrics.maxListHeight))
     }
 
     // MARK: Height
 
-    /// Rows a lazy `List` has not rendered yet report no height. Sizing the
-    /// list only from reported rows starves the rest: at height 1 only the
-    /// first row renders, so only the first row reports, so the list stays one
-    /// row tall until something else forces a relayout. Every unreported row
-    /// counts at an estimate so all rows get laid out, then real heights take
-    /// over.
+    /// Used only on the very first layout pass before `GeometryReader` reports
+    /// the exact eager `VStack` height.
     static let estimatedRowHeight: CGFloat = 72
     static let estimatedHeaderHeight: CGFloat = 44
 
-    private var listHeight: CGFloat {
+    private var estimatedHeight: CGFloat {
         var total: CGFloat = 0
-        for (offset, section) in sections.enumerated() {
-            total += reportedHeights[Self.headerKey(offset)] ?? Self.estimatedHeaderHeight
-            for entry in section.entries {
-                total += reportedHeights[entry.id.uuidString] ?? Self.estimatedRowHeight
-            }
+        for section in sections {
+            total += Self.estimatedHeaderHeight
+            total += CGFloat(section.entries.count) * Self.estimatedRowHeight
         }
         return max(total, 1)
     }
-
-    private static func headerKey(_ offset: Int) -> String { "section-\(offset)" }
-
-    /// Cancels the plain list's own horizontal cell inset, so every row spans
-    /// the full window width like the header and footer.
-    private static let rowInsets = EdgeInsets(
-        top: 0,
-        leading: -PopupMetrics.listCellInset,
-        bottom: 0,
-        trailing: -PopupMetrics.listCellInset
-    )
 
     // MARK: Pieces
 
@@ -162,18 +183,9 @@ struct AccountsPanel: View {
     }
 }
 
-private extension View {
-    /// Reports this view's height under `key` to the enclosing list.
-    func measured(_ key: String) -> some View {
-        background(GeometryReader { proxy in
-            Color.clear.preference(key: RowHeightsKey.self, value: [key: proxy.size.height])
-        })
-    }
-}
-
-private struct RowHeightsKey: PreferenceKey {
-    static let defaultValue: [String: CGFloat] = [:]
-    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
-        value.merge(nextValue()) { _, new in new }
+private struct ContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }

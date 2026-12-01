@@ -29,10 +29,6 @@ enum PopupMetrics {
     static let indexWidth: CGFloat = 20
     /// The list scrolls once it would grow past this.
     static let maxListHeight: CGFloat = 720
-    /// The horizontal inset a plain macOS `List` puts inside every row. Rows
-    /// cancel it with negative insets so their content lines up with the
-    /// header and footer.
-    static let listCellInset: CGFloat = 8
 
     /// Gap between the identity column and the first window column.
     static var identityGap: CGFloat { columnsLeading - horizontalPadding - identityWidth }
