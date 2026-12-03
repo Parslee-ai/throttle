@@ -46,6 +46,19 @@ struct SettingsView: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Account order", selection: Binding(
+                    get: { settings.accountOrder },
+                    set: { model.setAccountOrder($0) }
+                )) {
+                    Text("Manual").tag(AccountOrder.Mode.manual)
+                    Text("Earliest reset").tag(AccountOrder.Mode.earliestReset)
+                }
+                Text("Uses the earliest reported reset across all usage windows.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Launch at login", isOn: Binding(
                     get: { model.launchAtLoginStatus == .enabled },

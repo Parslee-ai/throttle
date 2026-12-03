@@ -36,6 +36,7 @@ struct AccountsPanel: View {
     let planLabels: [UUID: String]
     let now: Date
     var actions = AccountsPanelActions()
+    var accountOrder: AccountOrder.Mode = .manual
     /// Accounts with a reset running.
     var resetsInFlight: Set<UUID> = []
     /// Each account's reset message, if one is showing.
@@ -46,7 +47,7 @@ struct AccountsPanel: View {
     @State private var contentHeight: CGFloat?
     @State private var dropTarget: DropTarget?
 
-    private var sections: [AccountOrder.Section] { AccountOrder.sections(accounts) }
+    private var sections: [AccountOrder.Section] { AccountOrder.sections(accounts, mode: accountOrder, statuses: statuses) }
 
     /// Per-launch nonce prefix on the drag pasteboard payload so external text
     /// drags from other apps can never target or highlight account rows.
@@ -89,7 +90,8 @@ struct AccountsPanel: View {
                 ForEach(Array(sections.enumerated()), id: \.element.id) { offset, section in
                     header(for: section, isFirst: offset == 0)
                     ForEach(section.entries) { entry in
-                        row(for: entry, in: section)
+                        if accountOrder == .manual {
+                            row(for: entry, in: section)
                             .onDrag {
                                 NSItemProvider(object: (Self.dragPrefix + entry.id.uuidString) as NSString)
                             }
@@ -111,6 +113,9 @@ struct AccountsPanel: View {
                                         .padding(.horizontal, PopupMetrics.horizontalPadding)
                                 }
                             }
+                        } else {
+                            row(for: entry, in: section)
+                        }
                     }
                 }
             }
@@ -174,6 +179,7 @@ struct AccountsPanel: View {
                 now: now,
                 isFirstInSection: isFirst,
                 isLastInSection: isLast,
+                canReorder: accountOrder == .manual,
                 actions: AccountRowActions(
                     refresh: { actions.refresh(account) },
                     retryStatusCheck: { actions.retryStatusCheck(account) },

@@ -66,7 +66,7 @@ final class LoginFlow: Identifiable {
 /// display order and `statuses` by account id.
 ///
 /// Display order is `AccountOrder.grouped`: provider sections, then the
-/// user's order within each. The detail window, the bar's number, and the
+/// selected order within each. The detail window, the bar's number, and the
 /// rotation all read this one list.
 ///
 /// Views never touch the store or the scheduler directly. Every mutation goes
@@ -271,7 +271,11 @@ final class AppModel {
     private func publishAccounts() async {
         let list = await store.accounts()
         storeOrder = list
-        let ordered = AccountOrder.grouped(list)
+        rebuildAccountOrder()
+    }
+
+    private func rebuildAccountOrder() {
+        let ordered = AccountOrder.grouped(storeOrder, mode: settings.accountOrder, statuses: statuses)
         accounts = ordered
         rotation.setAccounts(ordered)
     }
@@ -279,6 +283,7 @@ final class AppModel {
     private func apply(snapshot: [UUID: CachedStatus]) {
         statuses = snapshot
         rotation.statuses = snapshot
+        rebuildAccountOrder()
         lastUpdated = snapshot.values
             .filter { $0.lastGoodWindows != nil }
             .map(\.status.fetchedAt)
@@ -329,6 +334,14 @@ final class AppModel {
     }
 
     // MARK: Settings
+
+    var canReorderAccounts: Bool { settings.accountOrder == .manual }
+
+    /// Reorders cached display data only; polling and rotation cadence stay put.
+    func setAccountOrder(_ mode: AccountOrder.Mode) {
+        settings.accountOrder = mode
+        rebuildAccountOrder()
+    }
 
     /// Pushes the current settings into the scheduler and the rotation.
     func applySettings() {
@@ -655,7 +668,8 @@ final class AppModel {
     /// Moves an account to a position within its provider section and
     /// persists the new order (ISC-92). The account never leaves its section.
     func move(_ account: Account, toSectionPosition position: Int) {
-        guard let index = AccountOrder.storeIndex(moving: account.id, toSectionPosition: position, storeOrder: storeOrder) else {
+        guard canReorderAccounts,
+              let index = AccountOrder.storeIndex(moving: account.id, toSectionPosition: position, storeOrder: storeOrder) else {
             return
         }
         Task {

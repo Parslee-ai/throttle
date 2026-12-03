@@ -17,6 +17,11 @@ update button, `Refresh all`, Settings and Quit. It follows light and dark mode.
 - `window-rows` groups accounts by provider, numbers them, and draws one column
   per reported window.
 - `window-bars` colors each bar and percent by band, and shows the reset time.
+- `window-order` defaults to Manual (drag or Move up/down); Earliest reset
+  sorts within each provider by the minimum reported reset across all displayed
+  windows, including collapsed lanes. Unknown dates come last, ties retain manual
+  order, and stale or elapsed cached dates count. Popup numbers and menu rotation
+  agree. Automatic mode hides Move up/down and disables row drag/drop.
 - `window-states` shows signed-out, forbidden, rate-limited, error and stale rows.
 
 ## How to get to it (user POV)
@@ -44,6 +49,15 @@ Preconditions:
   share the first column), `popup-three-providers-*` (Claude, Codex, and
   Antigravity rows with windows, lanes, and banked reset kinds), `popup-eight-*`
   and `popup-scrolling-*` (long lists), `panel-development-*` (the Debug footer).
+- **Ordering (live, independent verifier).** Use only authorized Debug accounts.
+  Record Manual order, select Earliest reset in Settings, and compare each row's
+  number with the menu bar while it rotates. Expand collapsed lanes to check the
+  earliest reported datetime; include stale/elapsed and unknown dates when those
+  states are available, otherwise report that coverage as synthetic only. Check
+  that Move up/down is absent and dragging cannot reorder. Confirm a normal cache
+  update recomputes order without changing the active account. Return to Manual
+  and confirm the original arrangement. Do not fetch merely to test selection;
+  check diagnostics/network observation for no request caused by mode changes.
 - **Proof.** The live record and PNG for the empty state; the named hosted PNGs
   for rows. `ColorsTests`, `FormattingTests` and `AccountOrderTests` assert the
   bands, labels and order the PNGs show.

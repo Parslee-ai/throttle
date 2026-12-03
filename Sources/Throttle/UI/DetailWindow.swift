@@ -30,6 +30,7 @@ struct DetailWindow: View {
                         planLabels: planLabels,
                         now: now,
                         actions: panelActions,
+                        accountOrder: model.settings.accountOrder,
                         resetsInFlight: model.resetsInFlight,
                         resetNotices: model.resetNotices,
                         resetGates: model.resetGates

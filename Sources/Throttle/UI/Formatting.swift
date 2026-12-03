@@ -131,8 +131,7 @@ enum Formatting {
     /// The windows to draw for a cached status: the current reading, or the
     /// last good one while a failure is showing.
     static func windows(of cached: CachedStatus?) -> [UsageWindow] {
-        guard let cached else { return [] }
-        return cached.status.windows.isEmpty ? (cached.lastGoodWindows ?? []) : cached.status.windows
+        cached?.displayWindows ?? []
     }
 
     /// The one window order, for the popup, the reset confirmation, and the
