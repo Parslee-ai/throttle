@@ -28,6 +28,7 @@ struct AccountRow: View {
     let now: Date
     let isFirstInSection: Bool
     let isLastInSection: Bool
+    var canReorder = true
     var actions = AccountRowActions()
     /// A banked reset for this account is being spent.
     var isResetting = false
@@ -425,11 +426,13 @@ struct AccountRow: View {
         }
         Divider()
         Button("Rename…") { beginRename() }
-        Divider()
-        Button("Move up", action: actions.moveUp)
-            .disabled(isFirstInSection)
-        Button("Move down", action: actions.moveDown)
-            .disabled(isLastInSection)
+        if canReorder {
+            Divider()
+            Button("Move up", action: actions.moveUp)
+                .disabled(isFirstInSection)
+            Button("Move down", action: actions.moveDown)
+                .disabled(isLastInSection)
+        }
         Divider()
         switch cached?.status.state {
         case .needsLogin, .forbidden:

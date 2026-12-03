@@ -90,6 +90,25 @@ final class RotationControllerTests: XCTestCase {
         XCTAssertNil(RotationController().currentNumber)
     }
 
+    func testReorderingKeepsActiveAccountAndDoesNotRestartTimer() async {
+        let list = accounts(3)
+        let clock = TestClock()
+        let controller = RotationController(accounts: list, interval: 10) { seconds in
+            try await clock.sleep(for: seconds)
+        }
+        controller.start()
+        _ = await clock.parkedSleep(interval: 10, number: 1)
+        controller.tick()
+        controller.setAccounts([list[2], list[0], list[1]])
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(clock.parkedCount(interval: 10), 1, "reorder never starts another sleep")
+        XCTAssertEqual(controller.current?.id, list[1].id)
+        XCTAssertEqual(controller.currentNumber, 3)
+        await clock.advance(by: 10)
+        XCTAssertEqual(controller.current?.id, list[2].id, "the original timer advances from the new position")
+        controller.stop()
+    }
+
     func testTimerTicksOnTheConfiguredInterval() async throws {
         let list = accounts(3)
         let ticks = TickGate()

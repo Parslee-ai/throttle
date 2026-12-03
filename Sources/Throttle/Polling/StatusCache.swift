@@ -7,6 +7,11 @@ struct CachedStatus: Codable, Hashable, Sendable {
     /// good windows and their `fetchedAt`, with `state` describing the failure,
     /// so the row dims rather than blanks (ISC-97).
     var status: AccountStatus
+    /// Every window available to the popup, including collapsed lanes.
+    var displayWindows: [UsageWindow] {
+        status.windows.isEmpty ? (lastGoodWindows ?? []) : status.windows
+    }
+
     /// Windows from the last successful fetch, `nil` when none has succeeded.
     var lastGoodWindows: [UsageWindow]?
     /// True when the last attempt failed or timed out, or when the data is

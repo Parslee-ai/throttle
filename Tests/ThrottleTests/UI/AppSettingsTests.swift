@@ -84,6 +84,24 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(reloaded.planLabel(for: planned), "max 20x")
     }
 
+    func testAccountOrderPersistsAndUnknownValuesRestoreManual() {
+        let defaults = makeDefaults()
+        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
+        let settings = AppSettings(defaults: defaults)
+        settings.accountOrder = .earliestReset
+        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .earliestReset)
+        settings.accountOrder = .manual
+        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
+        for invalid in ["unknown", "", "EARLIESTRESET"] {
+            defaults.set(invalid, forKey: AppSettings.Key.accountOrder)
+            XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
+        }
+        defaults.set(12, forKey: AppSettings.Key.accountOrder)
+        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
+        defaults.removeObject(forKey: AppSettings.Key.accountOrder)
+        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
+    }
+
     func testPollSettingsCarriesTheInterval() {
         let settings = AppSettings(defaults: makeDefaults())
         settings.pollInterval = 120

@@ -25,6 +25,7 @@ final class AppSettings {
         static let rotationInterval = "rotationInterval"
         static let launchAtLogin = "launchAtLogin"
         static let accountMeta = "accountMeta"
+        static let accountOrder = "accountOrder"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -53,6 +54,10 @@ final class AppSettings {
         }
     }
 
+    var accountOrder: AccountOrder.Mode {
+        didSet { defaults.set(accountOrder.rawValue, forKey: Key.accountOrder) }
+    }
+
     /// The user's last choice for launch at login. The system's answer is
     /// `SMAppService.mainApp.status`; `AppModel` reconciles the two.
     var launchAtLogin: Bool {
@@ -70,6 +75,7 @@ final class AppSettings {
         pollIntervalStorage = Self.clamp(storedPoll ?? PollSettings.defaultInterval, to: Self.pollIntervalRange, default: PollSettings.defaultInterval)
         let storedRotation = defaults.object(forKey: Key.rotationInterval) as? Double
         rotationIntervalStorage = Self.clamp(storedRotation ?? Self.defaultRotationInterval, to: Self.rotationIntervalRange, default: Self.defaultRotationInterval)
+        accountOrder = defaults.string(forKey: Key.accountOrder).flatMap(AccountOrder.Mode.init(rawValue:)) ?? .manual
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
         accountMeta = Self.loadAccountMeta(from: defaults)
     }

@@ -95,8 +95,13 @@ fails, the account stays in the list and shows a **Log in again** button rather
 than disappearing or showing stale numbers as if they were current.
 
 Add as many accounts as you like across any provider. Accounts are grouped by
-provider; within a provider the order is yours to set by dragging rows, and the
-menu bar rotates in that same order.
+provider. In Settings, **Account order** defaults to **Manual**, where you can
+drag rows or use Move up/down. **Earliest reset** sorts each provider's accounts
+by the earliest reported reset across all usage windows, including collapsed
+lanes. Stale and elapsed cached reset times still count; accounts with no reset
+time come last, and ties keep manual order. The popup's numbering and menu bar
+rotation always follow the same order, without fetching usage when you change
+it. Switching back to Manual restores your saved arrangement.
 
 ## What Throttle reads
 

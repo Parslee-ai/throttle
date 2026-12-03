@@ -55,8 +55,8 @@ final class RotationController {
         return min(index, accounts.count - 1) + 1
     }
 
-    /// Replaces the account list. The current account keeps its place when it
-    /// still exists, so a removal elsewhere does not jump the display.
+    /// Replaces the account list without restarting the timer. The current
+    /// account stays active by ID, even when its position changes.
     func setAccounts(_ newAccounts: [Account]) {
         let currentID = current?.id
         accounts = newAccounts

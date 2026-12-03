@@ -1,12 +1,17 @@
 import Foundation
 
 /// The one order accounts are shown in: grouped by provider in
-/// `Provider.allCases` order, and by `sortIndex` within a provider.
+/// `Provider.allCases` order, then manual order or earliest cached reset.
 ///
 /// The detail window's numbering, the menu bar's number, and the rotation all
 /// read the list this produces, so the number beside an account in the window
 /// is the number the bar shows for it and the order the bar rotates through.
 enum AccountOrder {
+    enum Mode: String, CaseIterable, Sendable {
+        case manual
+        case earliestReset
+    }
+
     /// One provider's accounts, each with its 1-based number in the full
     /// display order.
     struct Section: Identifiable, Hashable, Sendable {
@@ -22,21 +27,40 @@ enum AccountOrder {
         var id: UUID { account.id }
     }
 
-    /// Display order: provider sections first, then `sortIndex`, then
-    /// `addedAt`, the same tie-break the store uses.
-    static func grouped(_ accounts: [Account]) -> [Account] {
+    /// Provider sections first. Automatic mode compares the earliest displayed
+    /// reset (unknown last); equal dates retain the store's manual order.
+    static func grouped(
+        _ accounts: [Account],
+        mode: Mode = .manual,
+        statuses: [UUID: CachedStatus] = [:]
+    ) -> [Account] {
         let rank = Dictionary(uniqueKeysWithValues: Provider.allCases.enumerated().map { ($1, $0) })
+        let resetDates = mode == .earliestReset ? statuses.compactMapValues {
+            $0.displayWindows.compactMap(\.resetsAt).min()
+        } : [:]
         return accounts.sorted { lhs, rhs in
             let left = rank[lhs.provider] ?? Int.max
             let right = rank[rhs.provider] ?? Int.max
             if left != right { return left < right }
+            if mode == .earliestReset {
+                switch (resetDates[lhs.id], resetDates[rhs.id]) {
+                case let (left?, right?) where left != right: return left < right
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: break
+                }
+            }
             return storeOrdered(lhs, rhs)
         }
     }
 
     /// The display order split into non-empty provider sections.
-    static func sections(_ accounts: [Account]) -> [Section] {
-        let ordered = grouped(accounts)
+    static func sections(
+        _ accounts: [Account],
+        mode: Mode = .manual,
+        statuses: [UUID: CachedStatus] = [:]
+    ) -> [Section] {
+        let ordered = grouped(accounts, mode: mode, statuses: statuses)
         let numbered = ordered.enumerated().map { Entry(number: $0.offset + 1, account: $0.element) }
         return Provider.allCases.compactMap { provider in
             let entries = numbered.filter { $0.account.provider == provider }
@@ -45,8 +69,11 @@ enum AccountOrder {
     }
 
     /// The 1-based number of an account in the display order.
-    static func number(of id: UUID, in accounts: [Account]) -> Int? {
-        grouped(accounts).firstIndex { $0.id == id }.map { $0 + 1 }
+    static func number(
+        of id: UUID, in accounts: [Account],
+        mode: Mode = .manual, statuses: [UUID: CachedStatus] = [:]
+    ) -> Int? {
+        grouped(accounts, mode: mode, statuses: statuses).firstIndex { $0.id == id }.map { $0 + 1 }
     }
 
     /// Translates a move inside one provider section into the global index
