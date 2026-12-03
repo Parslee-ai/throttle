@@ -24,8 +24,8 @@ update button, `Refresh all`, Settings and Quit. It follows light and dark mode.
   windows, including collapsed lanes. Unknown dates stay last in both directions,
   ties retain saved account order, and stale or elapsed cached dates count.
   Popup numbers and menu rotation agree. Neither direction offers Move up/down
-  or row drag/drop. The accessible label is `Reset time sort`, with direction
-  and meaning in its value; help explains both directions and unknowns-last.
+  or row drag/drop. The accessible label is `Reset time sort`, with `ASC` or
+  `DSC` in its value; Help explains both directions and unknowns-last.
 - `window-states` shows signed-out, forbidden, rate-limited, error and stale rows.
 
 ## How to get to it (user POV)
