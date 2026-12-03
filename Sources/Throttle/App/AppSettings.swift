@@ -75,7 +75,8 @@ final class AppSettings {
         pollIntervalStorage = Self.clamp(storedPoll ?? PollSettings.defaultInterval, to: Self.pollIntervalRange, default: PollSettings.defaultInterval)
         let storedRotation = defaults.object(forKey: Key.rotationInterval) as? Double
         rotationIntervalStorage = Self.clamp(storedRotation ?? Self.defaultRotationInterval, to: Self.rotationIntervalRange, default: Self.defaultRotationInterval)
-        accountOrder = defaults.string(forKey: Key.accountOrder).flatMap(AccountOrder.Mode.init(rawValue:)) ?? .manual
+        let storedOrder = defaults.string(forKey: Key.accountOrder).flatMap(AccountOrder.Mode.init(rawValue:))
+        accountOrder = storedOrder == .latestReset ? .latestReset : .earliestReset
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
         accountMeta = Self.loadAccountMeta(from: defaults)
     }

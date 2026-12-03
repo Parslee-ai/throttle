@@ -153,6 +153,20 @@ struct DetailWindow: View {
             Text("Throttle")
                 .font(.system(size: 15, weight: .semibold))
             Spacer()
+            Picker("Reset time", selection: Binding(
+                get: { model.settings.accountOrder },
+                set: { model.setAccountOrder($0) }
+            )) {
+                Text("ASC").tag(AccountOrder.Mode.earliestReset)
+                Text("DSC").tag(AccountOrder.Mode.latestReset)
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
+            .accessibilityLabel("Reset time sort")
+            .accessibilityValue(model.settings.accountOrder == .latestReset ? "DSC, latest first" : "ASC, earliest first")
+            .help("Sort by each account’s earliest reported reset: ASC earliest first, DSC latest first. Unknown reset times stay last.")
             AddAccountMenu(model: model, importPicker: $importPicker)
         }
         .padding(.horizontal, PopupMetrics.horizontalPadding)

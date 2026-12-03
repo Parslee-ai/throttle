@@ -5,9 +5,18 @@ import XCTest
 
 @MainActor
 final class AccountOrderingModelTests: XCTestCase {
-    func testModeAndCacheChangesKeepPopupRotationAndSavedManualOrderAligned() async throws {
+    func testAscendingModeAndCacheChangesPreserveParityWithoutSideEffects() async throws {
+        try await assertModeAndCacheChanges(.earliestReset)
+    }
+
+    func testDescendingModeAndCacheChangesPreserveParityWithoutSideEffects() async throws {
+        try await assertModeAndCacheChanges(.latestReset)
+    }
+
+    private func assertModeAndCacheChanges(_ mode: AccountOrder.Mode) async throws {
         let f = PollingFixture(settings: PollSettings(stagger: 0))
         let h = ModelHarness(fixture: f)
+        h.model.settings.accountOrder = .manual // Exercise the retained internal manual seam explicitly.
         let a = try await f.addAccount(.openai, email: "a@example.com")
         let b = try await f.addAccount(.openai, email: "b@example.com")
         let other = try await f.addAccount(.anthropic, email: "other@example.com")
@@ -31,12 +40,13 @@ final class AccountOrderingModelTests: XCTestCase {
         } onChange: {
             rotationIntervalChanged.withLock { $0 = true }
         }
-        h.model.setAccountOrder(.earliestReset)
+        h.model.setAccountOrder(mode)
         XCTAssertFalse(h.model.canReorderAccounts)
-        XCTAssertEqual(h.model.accounts.map(\.id), [other.id, b.id, a.id])
+        let beforeUpdate = mode == .earliestReset ? [other.id, b.id, a.id] : manualIDs
+        XCTAssertEqual(h.model.accounts.map(\.id), beforeUpdate)
         assertParity(h.model)
         XCTAssertEqual(h.model.rotation.current?.id, a.id)
-        XCTAssertEqual(h.model.rotation.currentNumber, 3)
+        XCTAssertEqual(h.model.rotation.currentNumber, mode == .earliestReset ? 3 : 2)
 
         h.model.moveUp(a)
         h.model.moveDown(b)
@@ -48,12 +58,18 @@ final class AccountOrderingModelTests: XCTestCase {
         XCTAssertEqual(afterMoves, saved, "automatic mode never writes sortIndex")
 
         await record(a, reset: -200, fixture: f)
+        let afterUpdate = mode == .earliestReset ? manualIDs : [other.id, b.id, a.id]
         await h.waitForModel("cache update reordered accounts") {
-            $0.accounts.map(\.id) == manualIDs
+            $0.accounts.map(\.id) == afterUpdate
         }
         assertParity(h.model)
         XCTAssertEqual(h.model.rotation.current?.id, a.id)
-        XCTAssertEqual(h.model.rotation.currentNumber, 2)
+        XCTAssertEqual(h.model.rotation.currentNumber, mode == .earliestReset ? 2 : 3)
+        h.model.setAccountOrder(mode == .earliestReset ? .latestReset : .earliestReset)
+        XCTAssertFalse(h.model.canReorderAccounts)
+        XCTAssertEqual(h.model.accounts.map(\.id), beforeUpdate)
+        assertParity(h.model)
+        XCTAssertEqual(h.model.rotation.current?.id, a.id)
         h.model.setAccountOrder(.manual)
         XCTAssertTrue(h.model.canReorderAccounts)
         XCTAssertEqual(h.model.accounts.map(\.id), manualIDs)
@@ -67,22 +83,33 @@ final class AccountOrderingModelTests: XCTestCase {
         await h.cleanUp()
     }
 
-    func testAutomaticChoiceAppliesWhenSelectedBeforeLaunch() async throws {
+    func testDefaultAscendingChoiceAppliesWithoutOpeningControls() async throws {
+        try await assertAutomaticChoiceBeforeLaunch(.earliestReset)
+    }
+
+    func testDescendingChoiceAppliesWhenSelectedBeforeLaunch() async throws {
+        try await assertAutomaticChoiceBeforeLaunch(.latestReset)
+    }
+
+    private func assertAutomaticChoiceBeforeLaunch(_ mode: AccountOrder.Mode) async throws {
         let f = PollingFixture(settings: PollSettings(stagger: 0))
         let h = ModelHarness(fixture: f)
+        XCTAssertEqual(h.model.settings.accountOrder, .earliestReset)
+        if mode == .latestReset { h.model.settings.accountOrder = mode }
         let a = try await f.addAccount(.openai, email: "a@example.com")
         let b = try await f.addAccount(.openai, email: "b@example.com")
         await record(a, reset: 900, fixture: f)
         await record(b, reset: 100, fixture: f)
-        h.model.settings.accountOrder = .earliestReset
         await h.start()
         await h.stopPolling()
         h.model.rotation.stop()
         // The first poll replaced seeded values. Re-publish through the cache.
         await record(a, reset: 900, fixture: f)
         await record(b, reset: 100, fixture: f)
-        await h.waitForModel("automatic choice applied without opening Settings") {
-            $0.accounts.map(\.id) == [b.id, a.id]
+        let expected = mode == .earliestReset ? [b.id, a.id] : [a.id, b.id]
+        await h.waitForModel("automatic choice applied without opening controls") {
+            $0.accounts.map(\.id) == expected
+                && $0.statuses[b.id]?.status.windows.first?.resetsAt == UIFixtures.now.addingTimeInterval(100)
         }
         assertParity(h.model)
         await h.model.stop()

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The one order accounts are shown in: grouped by provider in
-/// `Provider.allCases` order, then manual order or earliest cached reset.
+/// `Provider.allCases` order, then manual order or cached reset time.
 ///
 /// The detail window's numbering, the menu bar's number, and the rotation all
 /// read the list this produces, so the number beside an account in the window
@@ -10,6 +10,7 @@ enum AccountOrder {
     enum Mode: String, CaseIterable, Sendable {
         case manual
         case earliestReset
+        case latestReset
     }
 
     /// One provider's accounts, each with its 1-based number in the full
@@ -35,16 +36,17 @@ enum AccountOrder {
         statuses: [UUID: CachedStatus] = [:]
     ) -> [Account] {
         let rank = Dictionary(uniqueKeysWithValues: Provider.allCases.enumerated().map { ($1, $0) })
-        let resetDates = mode == .earliestReset ? statuses.compactMapValues {
+        let resetDates = mode != .manual ? statuses.compactMapValues {
             $0.displayWindows.compactMap(\.resetsAt).min()
         } : [:]
         return accounts.sorted { lhs, rhs in
             let left = rank[lhs.provider] ?? Int.max
             let right = rank[rhs.provider] ?? Int.max
             if left != right { return left < right }
-            if mode == .earliestReset {
+            if mode != .manual {
                 switch (resetDates[lhs.id], resetDates[rhs.id]) {
-                case let (left?, right?) where left != right: return left < right
+                case let (left?, right?) where left != right:
+                    return mode == .earliestReset ? left < right : left > right
                 case (_?, nil): return true
                 case (nil, _?): return false
                 default: break

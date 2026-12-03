@@ -56,7 +56,8 @@ final class ResetCoordinatorTests: XCTestCase {
         let running = try task(for: a, in: model)
         await mock.waitForResetCalls(1)
 
-        // Everything else the row and the window offer, mid-run.
+        // Exercise the retained internal move path alongside the visible actions.
+        model.setAccountOrder(.manual)
         model.refresh(a)
         model.refreshAll()
         model.retryProvider(for: a)
@@ -215,6 +216,7 @@ final class ResetCoordinatorTests: XCTestCase {
     func testRenamedAndMovedDuringTheResetLandsOnTheSameAccount() async throws {
         let (h, a, b) = try await startedHarness()
         let model = h.model
+        model.setAccountOrder(.manual)
         let mock = h.fixture.openai
         mock.scriptResets([.waitThenAnswer(.reset)], for: a)
         mock.setBehavior(.succeed(usedPercent: 0), for: a)

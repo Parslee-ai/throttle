@@ -723,6 +723,7 @@ final class ResetSchedulerTests: XCTestCase {
     @MainActor
     func testRemoveOrRenameDuringKindSpendLandsOnTheSameAccount() async throws {
         let (k, h, added) = try await kindsModel(accounts: 2)
+        h.model.setAccountOrder(.manual)
         let (a, b) = (added[0], added[1])
         let otherBefore = try await k.fixture.requireEntry(b)
         k.enqueueResetAnswer()
