@@ -95,13 +95,14 @@ fails, the account stays in the list and shows a **Log in again** button rather
 than disappearing or showing stale numbers as if they were current.
 
 Add as many accounts as you like across any provider. Accounts are grouped by
-provider. In Settings, **Account order** defaults to **Manual**, where you can
-drag rows or use Move up/down. **Earliest reset** sorts each provider's accounts
-by the earliest reported reset across all usage windows, including collapsed
-lanes. Stale and elapsed cached reset times still count; accounts with no reset
-time come last, and ties keep manual order. The popup's numbering and menu bar
-rotation always follow the same order, without fetching usage when you change
-it. Switching back to Manual restores your saved arrangement.
+provider. The **Reset time** sort menu sits in the title bar immediately left of
+**Add account**: **ASC** (the default) puts earlier resets first; **DSC** puts
+later resets first. Both use each account's earliest reported reset across all
+displayed usage windows, including collapsed lanes and stale or elapsed cached
+dates. Unknown reset times stay last in both directions, and ties retain saved
+account order. Popup numbering and menu bar rotation follow the same order.
+Changing direction fetches nothing and leaves saved account positions unchanged;
+manual drag and Move up/down controls are not offered.
 
 ## What Throttle reads
 

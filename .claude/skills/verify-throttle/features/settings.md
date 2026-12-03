@@ -2,8 +2,8 @@
 
 The gear button in the detail window's footer opens Settings inside the window:
 `Check usage every` (1 to 30 minutes, default 5), `Rotate menu bar every`
-(seconds, default 10), `Account order` (`Manual` by default, or `Earliest reset`),
-`Launch at login`, `Reveal diagnostics log`, and `Done`. In
+(seconds, default 10), `Launch at login`, `Reveal diagnostics log`, and `Done`. The
+reset-time sort control is in the title bar, not Settings. In
 a development build `Launch at login` is disabled with the note `Not available in
 a development build`, and the footer's update button is disabled with the same
 tooltip. `Quit` in the footer ends the app.
@@ -12,8 +12,7 @@ tooltip. `Quit` in the footer ends the app.
 
 - `settings-open` opens Settings over the window and `Done` closes it.
 - `settings-values` shows the current poll and rotation intervals.
-- `settings-account-order` selects Manual or Earliest reset, persists across
-  relaunch, and shows `Uses the earliest reported reset across all usage windows.`
+- `settings-no-sort` contains no account-order picker; ASC/DSC is a header control.
 - `settings-dev-login` disables Launch at login in a development build and says
   why.
 - `settings-dev-update` disables Check for Updates in a development build and
@@ -38,12 +37,11 @@ Preconditions:
   `enabled=false`, `name=Not available in a development build`, and two buttons.
   It ends `settings open after Done: false` and `windows open at end: 0`. With
   Screen Recording granted, `settings.png` shows the panel.
-- **Account order (live, independent verifier).** In Interceptor's native app
-  controls, open Settings, read the Account order picker and exact help above,
-  select Earliest reset, press Done, and reopen Settings to confirm the choice.
-  Quit and relaunch the Debug app and confirm it persists. Restore Manual at the
-  end. Do not move either cadence slider or press Refresh. Record screenshots
-  and Accessibility output; a hosted fixture is not live account-order proof.
+- **No duplicate sort control (live, independent verifier).** In Interceptor's
+  native app controls, open Settings and confirm it contains no account-order
+  picker. Press Done and verify the Reset time sort control remains in the
+  window header immediately left of Add account. See `detail-window.md` for the
+  ASC/DSC selection and persistence walk. Do not change either cadence slider.
 - **Update button disabled (live).** Run `$S window footer`. `footer.txt` has an
   `AXButton` with `help=Not available in a development build | enabled=false`.
 - **Quit (live).** Run `$S quit-ui`. Output is `pid <pid> exited through the Quit

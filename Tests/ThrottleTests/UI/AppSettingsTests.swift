@@ -84,22 +84,29 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(reloaded.planLabel(for: planned), "max 20x")
     }
 
-    func testAccountOrderPersistsAndUnknownValuesRestoreManual() {
+    func testAccountOrderDefaultsAndLegacyValuesLoadAscendingWithoutRewritingStorage() {
         let defaults = makeDefaults()
-        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
-        let settings = AppSettings(defaults: defaults)
-        settings.accountOrder = .earliestReset
         XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .earliestReset)
-        settings.accountOrder = .manual
-        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
-        for invalid in ["unknown", "", "EARLIESTRESET"] {
-            defaults.set(invalid, forKey: AppSettings.Key.accountOrder)
-            XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
+        XCTAssertNil(defaults.object(forKey: AppSettings.Key.accountOrder))
+        for stored in ["manual", "earliestReset", "unknown", "", "EARLIESTRESET"] {
+            defaults.set(stored, forKey: AppSettings.Key.accountOrder)
+            XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .earliestReset, stored)
+            XCTAssertEqual(defaults.string(forKey: AppSettings.Key.accountOrder), stored)
         }
         defaults.set(12, forKey: AppSettings.Key.accountOrder)
-        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
+        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .earliestReset)
         defaults.removeObject(forKey: AppSettings.Key.accountOrder)
-        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .manual)
+        XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, .earliestReset)
+    }
+
+    func testBothAutomaticAccountOrderDirectionsPersist() {
+        let defaults = makeDefaults()
+        let settings = AppSettings(defaults: defaults)
+        for mode in [AccountOrder.Mode.latestReset, .earliestReset] {
+            settings.accountOrder = mode
+            XCTAssertEqual(defaults.string(forKey: AppSettings.Key.accountOrder), mode.rawValue)
+            XCTAssertEqual(AppSettings(defaults: defaults).accountOrder, mode)
+        }
     }
 
     func testPollSettingsCarriesTheInterval() {
