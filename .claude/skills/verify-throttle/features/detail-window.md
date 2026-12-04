@@ -26,6 +26,10 @@ update button, `Refresh all`, Settings and Quit. It follows light and dark mode.
   Popup numbers and menu rotation agree. Neither direction offers Move up/down
   or row drag/drop. The accessible label is `Reset time sort`, with `ASC` or
   `DSC` in its value; Help explains both directions and unknowns-last.
+- `window-model-quota` preserves named scopes and reported durations. Unknown-duration
+  model quotas show the model name without an invented hour/day label; exhausted
+  model lanes precede healthy model lanes. Repeated scopes in the bar include
+  their duration tags. The existing grid wraps the readings without a new screen.
 - `window-states` shows signed-out, forbidden, rate-limited, error and stale rows.
 
 ## How to get to it (user POV)
@@ -78,3 +82,16 @@ Preconditions:
   helper dismisses it first and notes that in the record.
 - `Refresh all` with no accounts sends nothing, but with accounts it reads every
   provider. Do not click it on an instance that has accounts.
+
+## Antigravity model quota Refresh proof
+
+When explicitly authorized, use only existing isolated development accounts and
+Interceptor with the test-profile preflight and exact development PID. Click the
+real Refresh all footer control after the cadence/backoff horizon allows it.
+Capture only that app window privately, view it, and check named model readings
+including depleted quota alongside scoped reported-duration summary windows.
+Do not spend a reset, inspect credentials or copy release stores. Unknown-duration
+inventory is not proof of weekly/five-hour parity with the official client.
+`AntigravityLiveQuotaTests` and `AntigravityInventoryRefreshTests` cover the
+parser, paired provider reads, durable cache and actual AppModel Refresh seams;
+fixture renders never replace the real-account observation.

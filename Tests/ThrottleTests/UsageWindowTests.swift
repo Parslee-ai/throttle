@@ -44,7 +44,7 @@ final class UsageWindowTests: XCTestCase {
     func testRaggedWindowsStillGetALabel() {
         XCTAssertEqual(UsageWindow.label(forDurationSeconds: 5_400), "2h")
         XCTAssertEqual(UsageWindow.label(forDurationSeconds: 60), "1h")
-        XCTAssertEqual(UsageWindow.label(forDurationSeconds: 0), "1h")
+        XCTAssertEqual(UsageWindow.label(forDurationSeconds: 0), "Usage")
         XCTAssertEqual(UsageWindow.label(forDurationSeconds: 90_000), "25h")
     }
 

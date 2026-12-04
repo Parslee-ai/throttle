@@ -63,8 +63,8 @@ final class AntigravityRefreshModelTests: XCTestCase {
         await h.stopPolling()
         let firstA = try XCTUnwrap(h.model.statuses[a.id]?.status)
         let firstB = try XCTUnwrap(h.model.statuses[b.id]?.status)
-        XCTAssertEqual(firstA.windows.first?.usedPercent ?? -1, 28, accuracy: 0.001)
-        XCTAssertEqual(firstB.windows.first?.usedPercent ?? -1, 45, accuracy: 0.001)
+        XCTAssertEqual(firstA.windows.first { $0.key == "scoped:Primary Models:5h" }?.usedPercent ?? -1, 28, accuracy: 0.001)
+        XCTAssertEqual(firstB.windows.first { $0.key == "scoped:Primary Models:5h" }?.usedPercent ?? -1, 45, accuracy: 0.001)
 
         await f.clock.advance(by: 60)
         h.model.refresh(a)
@@ -75,16 +75,16 @@ final class AntigravityRefreshModelTests: XCTestCase {
         }
         let secondA = try XCTUnwrap(h.model.statuses[a.id]?.status)
         let secondB = try XCTUnwrap(h.model.statuses[b.id]?.status)
-        XCTAssertEqual(secondA.windows.first?.usedPercent ?? -1, 69, accuracy: 0.001)
-        XCTAssertEqual(secondB.windows.first?.usedPercent ?? -1, 82, accuracy: 0.001)
-        XCTAssertEqual(secondA.windows.first?.resetsAt, firstA.windows.first?.resetsAt?.addingTimeInterval(3600))
-        XCTAssertEqual(secondB.windows.first?.resetsAt, firstB.windows.first?.resetsAt?.addingTimeInterval(7200))
+        XCTAssertEqual(secondA.windows.first { $0.key == "scoped:Primary Models:5h" }?.usedPercent ?? -1, 69, accuracy: 0.001)
+        XCTAssertEqual(secondB.windows.first { $0.key == "scoped:Primary Models:5h" }?.usedPercent ?? -1, 82, accuracy: 0.001)
+        XCTAssertEqual(secondA.windows.first { $0.key == "scoped:Primary Models:5h" }?.resetsAt, firstA.windows.first { $0.key == "scoped:Primary Models:5h" }?.resetsAt?.addingTimeInterval(3600))
+        XCTAssertEqual(secondB.windows.first { $0.key == "scoped:Primary Models:5h" }?.resetsAt, firstB.windows.first { $0.key == "scoped:Primary Models:5h" }?.resetsAt?.addingTimeInterval(7200))
         XCTAssertEqual(secondA.fetchedAt, f.clock.now())
         XCTAssertEqual(secondB.fetchedAt, f.clock.now())
         let requests = await client.requests
         XCTAssertEqual(requests.filter { $0.url == AntigravityEndpoints.loadCodeAssist }.count, 2)
         XCTAssertEqual(requests.filter { $0.url == AntigravityEndpoints.quotaSummary }.count, 4)
-        XCTAssertTrue(requests.allSatisfy { [AntigravityEndpoints.loadCodeAssist, AntigravityEndpoints.quotaSummary].contains($0.url) })
+        XCTAssertTrue(requests.allSatisfy { [AntigravityEndpoints.loadCodeAssist, AntigravityEndpoints.quotaSummary, AntigravityEndpoints.availableModels].contains($0.url) })
         await h.cleanUp()
     }
 }
@@ -107,6 +107,9 @@ private actor SummarySequenceClient: HTTPClient {
         requests.append(request)
         if request.url == AntigravityEndpoints.loadCodeAssist {
             return HTTPResponse(statusCode: 200, headers: [:], body: profile)
+        }
+        if request.url == AntigravityEndpoints.availableModels {
+            return HTTPResponse(statusCode: 200, headers: [:], body: try TestFixtures.data("antigravity-available-models"))
         }
         guard request.url == AntigravityEndpoints.quotaSummary else {
             throw UsageError.invalidResponse("unexpected request")

@@ -152,10 +152,15 @@ struct ResetConfirmation: View {
     static func modelRefillLine(kindLabel: String, windows: [UsageWindow]) -> String {
         let model = ResetMessages.modelName(fromKindLabel: kindLabel)
         let scoped = windows.filter(\.isModelScoped)
-        let modelWindow = scoped.first { $0.label.caseInsensitiveCompare(model) == .orderedSame }
+        let matching = scoped.filter { $0.label.caseInsensitiveCompare(model) == .orderedSame }
+        let modelWindow = matching.first { $0.durationSeconds == 604_800 }
+            ?? matching.first
             ?? (scoped.count == 1 ? scoped.first : nil)
         guard let modelWindow else {
             return "Refills one model's weekly usage and returns its share to the weekly limit. Other weekly usage stays as it is."
+        }
+        guard modelWindow.durationSeconds > 0 else {
+            return "Refills \(modelWindow.label). Other usage stays as it is."
         }
         let shared = windows.first { !$0.isModelScoped && !$0.isLane && $0.durationSeconds == modelWindow.durationSeconds }
         let limit = shared.map(Formatting.longLabel(for:)) ?? "weekly limit"

@@ -74,7 +74,9 @@ extension PopupSnapshotTests {
         // Verify the menu bar label for Antigravity uses its atom glyph and window tags.
         let barLabel = Formatting.barLabel(account: agPrimary, index: 3, cached: statuses[agPrimary.id], now: resetNow)
         XCTAssertEqual(barLabel.symbolName, "atom")
-        XCTAssertEqual(barLabel.plainText, "3: 5h 72% / WK 45%")
+        // Named summary pools retain their scope; repeated durations are
+        // distinguished before the bar truncates the remaining named pools.
+        XCTAssertEqual(barLabel.plainText, "3: PR 5h 72% / PR WK 45% / PR 5h 90% …")
     }
 
     /// Adding an Antigravity account onto an already-overflowing 9-account
