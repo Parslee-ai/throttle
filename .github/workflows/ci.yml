@@ -21,6 +21,9 @@ jobs:
       - name: Build (Release)
         run: scripts/build.sh
 
+      - name: Payload permission regressions
+        run: bash scripts/tests/permissions.sh
+
       - name: Test
         env:
           # The source-audit tests read the checkout; on a runner there is no
