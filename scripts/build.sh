@@ -27,4 +27,7 @@ fi
 rm -rf build/Throttle.app
 cp -R "$PRODUCT" build/Throttle.app
 
+. "$ROOT/scripts/lib/app-permissions.sh"
+throttle_normalize_app_permissions "$ROOT/build/Throttle.app"
+
 echo "Built build/Throttle.app"

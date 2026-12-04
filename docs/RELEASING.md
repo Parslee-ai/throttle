@@ -114,9 +114,38 @@ count.
 
 ## Failure modes
 
-Each of these cost the `car` project a real release. The scripts defend against
-all of them; this section is here so a new symptom is recognized rather than
-re-diagnosed.
+These are observed release failures in Throttle or the shared signing pipeline.
+The scripts defend against them so a known symptom can be recognized rather
+than re-diagnosed.
+
+### Owner-only app payload (Throttle 0.8.2)
+
+**Symptom.** Finder reports that the installed app may be damaged or incomplete.
+The installer succeeds and signature, notarization and Gatekeeper checks pass,
+but the desktop user cannot traverse the root-owned app directory.
+
+**Cause.** A release launcher supplied `umask 077`. The build copy produced
+`0700` directories and executable, and `0600` resources; packaging preserved
+those modes and installed them with root ownership. Signature and notarization
+checks do not prove standard-user access.
+
+**Defense.** Before signing, `scripts/build.sh` normalizes only its distributable
+app: directories and the declared `CFBundleExecutable` are `0755`, ordinary
+resources are `0644`, and existing nested executable files retain execution as
+`0755`. Symlinks are preserved, not followed. App signing alone uses a scoped
+`022` mask so new signature resources are readable; secret scratch directories
+remain private. `scripts/package.sh` rejects unsafe source and staged modes,
+then checks the component and **final distribution's own BOM**, including the
+declared executable, without changing signed files. The payload must never own
+`/Applications` metadata. Run `bash scripts/tests/permissions.sh` for the
+permissive/restrictive-mask and contaminated-cache regressions (also in CI).
+
+The 0.8.3 correction does not modify the published 0.8.2 artifacts. Before
+calling recovery complete, independently verify both fresh install and upgrade
+from 0.8.2 on a disposable Mac with empty stores: standard-user traversal, plist
+readability, executable mode, signature verification and Finder launch. A
+corrected installer upgrade must repair the installed root directory as well as
+its contents; removing quarantine is not a fix for this failure.
 
 ### `trustd` cache poisoning
 

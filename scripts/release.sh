@@ -398,17 +398,18 @@ if [ "$UNSIGNED" -eq 1 ]; then
     # fallback path signs — ad-hoc, which carries no identity and satisfies the
     # loader while Gatekeeper still requires the quarantine removal documented in
     # the release notes.
-    codesign -s - --force --deep "$APP_PATH"
+    # Only public signature resources inherit 022, never the vault scratch.
+    (umask 022; codesign -s - --force --deep "$APP_PATH")
     codesign --verify --deep --strict "$APP_PATH"
     printf '\n\033[1;33m%s\033[0m\n' "UNSIGNED BUILD"
     printf 'Ad-hoc signed, not notarized. Users must remove the quarantine attribute.\n'
 else
     step "Signing $APP_NAME"
-    codesign --force --options runtime --timestamp \
+    (umask 022; codesign --force --options runtime --timestamp \
         --sign "$THROTTLE_APP_IDENTITY" \
         --keychain "$THROTTLE_KEYCHAIN" \
         --entitlements "$ENTITLEMENTS" \
-        "$APP_PATH"
+        "$APP_PATH")
     codesign --verify --deep --strict "$APP_PATH"
 
     # Prove the three things ISC-32 asserts rather than assuming codesign did

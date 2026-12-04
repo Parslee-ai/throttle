@@ -85,6 +85,10 @@ if [ ! -f "$APP_SRC/Contents/Info.plist" ]; then
     exit 2
 fi
 
+. "$ROOT_DIR/scripts/lib/app-permissions.sh"
+BUNDLE_EXECUTABLE="$(throttle_bundle_executable "$APP_SRC")"
+throttle_verify_app_permissions "$APP_SRC" || exit 3
+
 # --- work area -------------------------------------------------------------
 
 # Outside build/, so a concurrent scripts/build.sh that clears build/ cannot
@@ -102,6 +106,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$APP_STAGE"
+chmod 0755 "$APP_STAGE"
 
 # --- installer OS floor ----------------------------------------------------
 
@@ -133,6 +138,7 @@ info "=== Packaging $APP_NAME $VERSION (installer floor: macOS $MIN_OS) ==="
 # the bundle-faithful copy on macOS: it preserves bytes, modes, symlinks and
 # extended attributes, which is what lets an embedded code signature survive.
 ditto "$APP_SRC" "$APP_STAGE/$APP_NAME"
+throttle_verify_app_permissions "$APP_STAGE/$APP_NAME" || exit 3
 
 # The staged copy must still verify exactly as the source did. The gate is the
 # SOURCE's own verdict, not the mere presence of signing metadata: an unsigned or
@@ -201,6 +207,7 @@ pkgbuild \
 BOM_CHECK="$WORK_DIR/bom-check"
 rm -rf "$BOM_CHECK"
 pkgutil --expand "$COMPONENT_PKG" "$BOM_CHECK" >/dev/null
+throttle_verify_bom_permissions "$BOM_CHECK/Bom" "$BUNDLE_EXECUTABLE" || exit 3
 bom_paths="$(lsbom "$BOM_CHECK/Bom" | awk '{print $1}')"
 if printf '%s\n' "$bom_paths" | grep -qx './Applications' \
     || ! printf '%s\n' "$bom_paths" | grep -qx "./$APP_NAME"; then
@@ -296,6 +303,7 @@ if [ "$install_location" != "/Applications" ]; then
     red "component install-location is '$install_location', expected /Applications."
     exit 3
 fi
+throttle_verify_bom_permissions "$component_dir/Bom" "$BUNDLE_EXECUTABLE" || exit 3
 verify_bom="$(lsbom "$component_dir/Bom" | awk '{print $1}')"
 if ! printf '%s\n' "$verify_bom" | grep -qx "./$APP_NAME"; then
     red "component payload does not contain ./$APP_NAME."
