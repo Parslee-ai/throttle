@@ -57,6 +57,30 @@ final class AntigravityLiveQuotaTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testMergedCapKeepsDepletedInventoryVisibleWithoutFormatterSorting() async throws {
+        let buckets: [[String: Any]] = (1...12).map {
+            ["window": "\($0)h", "remainingFraction": 1]
+        }
+        let summary = try JSONSerialization.data(withJSONObject: [
+            "groups": [["displayName": "Partner Pool", "buckets": buckets]],
+        ])
+        let client = AuthMockHTTPClient(responses: [
+            AuthTestSupport.json("{}"),
+            HTTPResponse(statusCode: 200, headers: [:], body: summary),
+            AuthTestSupport.json(Self.inventory),
+        ])
+        let account = Self.account
+        let status = try await AntigravityProvider(client: client).fetchStatus(account: account, credential: Self.credential)
+        XCTAssertEqual(status.windows.count, AntigravityUsageParser.maxWindows)
+        XCTAssertEqual(status.windows.first?.label, "Frontier Model")
+        XCTAssertEqual(Formatting.windowOrder(status.windows), status.windows)
+        let cached = CachedStatus(status: status, lastGoodWindows: status.windows, isStale: false,
+                                  lastAttempt: Date(), lastError: nil, nextAttemptAt: nil)
+        let bar = Formatting.barLabel(account: account, index: 1, cached: cached, now: Date())
+        XCTAssertEqual(bar.segments.first?.text, "FR 0%")
+    }
+
     func testInventoryFailuresCannotPublishSummaryOnlySuccess() async throws {
         for code in [0, 401, 429, 500, 200] {
             let failure: Result<HTTPResponse, Error> = code == 0
@@ -83,7 +107,8 @@ final class AntigravityLiveQuotaTests: XCTestCase {
     func testUnknownDurationKeepsScopeInResetConfirmationAndBarOrder() throws {
         let unknown = try XCTUnwrap(AntigravityUsageParser.parseAvailableModels(Data(Self.inventory.utf8)).first)
         let summary = try AntigravityUsageParser.parseSummary(Data(Self.summary.utf8))
-        XCTAssertEqual(Formatting.windowOrder(summary + [unknown]).first, unknown)
+        let merged = AntigravityUsageParser.bounded(summary + [unknown])
+        XCTAssertEqual(Formatting.windowOrder(merged).first, unknown)
         XCTAssertEqual(ResetConfirmation.modelRefillLine(kindLabel: "Frontier Model reset", windows: summary + [unknown]),
                        "Refills Frontier Model. Other usage stays as it is.")
         XCTAssertEqual(summary.map { Formatting.longLabel(for: $0) }, ["5-hour Partner Pool", "7-day Partner Pool"])

@@ -149,11 +149,7 @@ enum Formatting {
         scoped: [UsageWindow], session: [UsageWindow], weekly: [UsageWindow], others: [UsageWindow]
     ) {
         let primary = windows.filter { !$0.isLane }
-        let scoped = primary.filter(\.isModelScoped).enumerated().sorted {
-            let left = $0.element.usedPercent > 99.5
-            let right = $1.element.usedPercent > 99.5
-            return left != right ? left : $0.offset < $1.offset
-        }.map(\.element)
+        let scoped = primary.filter(\.isModelScoped)
         var rest = primary.filter { !$0.isModelScoped }
         var session: [UsageWindow] = []
         var weekly: [UsageWindow] = []
