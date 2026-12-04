@@ -61,9 +61,9 @@ final class AntigravityIdentityTests: XCTestCase {
     }
 
     func testCancellationCannotReturnCredentialForPersistence() async throws {
-        let task = Task {
+        let task = Task { @Sendable in
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await Self.login(email: "valid@example.com", userInfo: AuthTestSupport.json("{}"))
+            return try await AntigravityIdentityTests.login(email: "valid@example.com", userInfo: AuthTestSupport.json("{}"))
         }
         do {
             _ = try await task.value
