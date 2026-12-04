@@ -79,6 +79,7 @@ final class AntigravityLiveQuotaTests: XCTestCase {
         XCTAssertEqual(windows.map(\.durationSeconds), [5400, 7200, 604800])
     }
 
+    @MainActor
     func testUnknownDurationKeepsScopeInResetConfirmationAndBarOrder() throws {
         let unknown = try XCTUnwrap(AntigravityUsageParser.parseAvailableModels(Data(Self.inventory.utf8)).first)
         let summary = try AntigravityUsageParser.parseSummary(Data(Self.summary.utf8))
@@ -88,6 +89,7 @@ final class AntigravityLiveQuotaTests: XCTestCase {
         XCTAssertEqual(summary.map { Formatting.longLabel(for: $0) }, ["5-hour Partner Pool", "7-day Partner Pool"])
     }
 
+    @MainActor
     func testSameScopeDurationsStayDistinctInBarAndResetMatching() throws {
         let windows = try AntigravityUsageParser.parseSummary(Data(Self.summary.utf8))
         let account = Self.account
