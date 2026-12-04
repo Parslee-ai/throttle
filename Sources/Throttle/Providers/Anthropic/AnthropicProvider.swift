@@ -74,7 +74,9 @@ struct AnthropicProvider: UsageProvider {
         // sign-in: it must not put that sign-in's grants or plan back.
         let generation = await grants.generation(account.id)
         let body = try await readUsage(accountID: account.id, credential: credential)
-        let windows = try AnthropicUsageParser.parse(body)
+        let plan = await planLabel(for: account, credential: credential, generation: generation)
+        let allowsSession = plan?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "team 5x"
+        let windows = try AnthropicUsageParser.parse(body, allowsSession: allowsSession)
         let resets = AnthropicResetParser.parse(body)
         let modelName = AnthropicResetGrants.modelName(from: windows)
         await grants.remember(resets, for: account.id, generation: generation)
@@ -88,7 +90,7 @@ struct AnthropicProvider: UsageProvider {
             windows: windows,
             fetchedAt: fetchedAt,
             state: .ok,
-            planLabel: await planLabel(for: account, credential: credential, generation: generation),
+            planLabel: plan,
             resetCreditsAvailable: resets.count.map { _ in 0 },
             resetKinds: kinds
         )
@@ -246,8 +248,9 @@ struct AnthropicProvider: UsageProvider {
     }
 
     /// The account's plan, read from the profile once per launch with the
-    /// credential this usage fetch already resolved. Never throws and never
-    /// changes the usage reading, its state, or the scheduler's backoff:
+    /// credential this usage fetch already resolved. Never throws or changes
+    /// the scheduler's backoff. An unavailable plan suppresses only session
+    /// eligibility; valid weekly and scoped windows remain usable:
     ///
     /// - A successful read is kept for the rest of the launch, even when the
     ///   profile names no plan.

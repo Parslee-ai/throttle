@@ -54,6 +54,22 @@ final class AnthropicParserTests: XCTestCase {
         }
     }
 
+    func testExplicitSessionEligibilityKeepsReportedWindowInBothShapes() throws {
+        for name in ["anthropic-limits", "anthropic-legacy", "anthropic-inactive"] {
+            let data = try AnthropicFixtures.data(name)
+            let suppressed = try AnthropicUsageParser.parse(data)
+            let eligible = try AnthropicUsageParser.parse(data, allowsSession: true)
+            XCTAssertEqual(eligible.first?.key, "5h")
+            XCTAssertEqual(eligible.first?.durationSeconds, 18_000)
+            XCTAssertEqual(Array(eligible.dropFirst()), suppressed)
+        }
+        for body in [#"{"seven_day":{"utilization":10}}"#,
+                     #"{"limits":[{"kind":"weekly_all","percent":10}]}"#] {
+            let windows = try AnthropicUsageParser.parse(Data(body.utf8), allowsSession: true)
+            XCTAssertEqual(windows.map(\.key), ["7d"], "eligibility never invents a session")
+        }
+    }
+
     // MARK: Percent
 
     func testStringPercentIsAccepted() throws {

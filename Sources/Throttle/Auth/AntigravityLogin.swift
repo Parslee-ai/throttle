@@ -9,7 +9,6 @@ import Foundation
 struct AntigravityLogin: OAuthLogin {
     static let loopbackPath = "/auth/callback"
     static let defaultPorts: [UInt16] = [51121, 51122, 51123, 51124, 51125]
-    static let fallbackEmail = "Antigravity account"
 
     private let client: HTTPClient
     private let provider: AntigravityProvider
@@ -68,7 +67,7 @@ struct AntigravityLogin: OAuthLogin {
             ("response_type", "code"),
             ("scope", AntigravityEndpoints.scopes.joined(separator: " ")),
             ("access_type", "offline"),
-            ("prompt", "consent"),
+            ("prompt", "select_account consent"),
             ("code_challenge", challenge),
             ("code_challenge_method", "S256"),
             ("state", state),
@@ -132,20 +131,34 @@ struct AntigravityLogin: OAuthLogin {
         let (credential, idTokenEmail) = try Self.credential(from: object, now: now())
 
         let email: String
-        if let idTokenEmail {
-            email = idTokenEmail
-        } else if let fetched = try? await provider.fetchUserInfoEmail(accessToken: credential.accessToken) {
-            email = fetched
+        if let confirmed = Self.usableEmail(idTokenEmail) {
+            email = confirmed
+        } else if let fetched = try? await provider.fetchUserInfoEmail(accessToken: credential.accessToken),
+                  let confirmed = Self.usableEmail(fetched) {
+            email = confirmed
         } else {
-            email = Self.fallbackEmail
+            try Task.checkCancellation()
+            throw LoginError.providerDenied("Antigravity did not return a usable account email, so nothing was saved. Please try signing in again.")
         }
+        try Task.checkCancellation()
 
         let profile = try? await provider.fetchProfile(credential: credential)
+        try Task.checkCancellation()
         return LoginResult(
             credential: credential,
             email: email,
             planLabel: profile?.planLabel
         )
+    }
+
+    private static func usableEmail(_ raw: String?) -> String? {
+        guard let email = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              email.count <= AccountStore.maximumStringLength,
+              !email.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              email.range(of: #"^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$"#, options: .regularExpression) != nil else {
+            return nil
+        }
+        return email
     }
 
     static func credential(from object: [String: Any], now: Date) throws -> (credential: AccountCredential, email: String?) {

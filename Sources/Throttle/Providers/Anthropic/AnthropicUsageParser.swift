@@ -9,11 +9,10 @@ import Foundation
 /// - Legacy: top-level `seven_day` and `seven_day_<model>` objects carrying
 ///   `utilization`.
 ///
-/// Anthropic retired the 5-hour limit but the payload still carries a leftover
-/// `session` entry (current shape) or `five_hour` object (legacy shape), usually
-/// at 0% with no reset. It is ignored in both shapes, whatever its values, so it
-/// never becomes a window. A payload with nothing else in it has no usable
-/// windows.
+/// `session` (current) and `five_hour` (legacy) are suppressed by default.
+/// Only a provider-confirmed Team 5x profile admits a valid reported session;
+/// other plans can still carry retired leftovers. Eligibility never creates
+/// a window that the payload does not report.
 ///
 /// Model-scoped windows take their label from the payload, never from a
 /// hardcoded model name, so a renamed or added model shows up on its own.
@@ -23,7 +22,7 @@ enum AnthropicUsageParser {
     static let maxLabelLength = 80
     static let defaultScopedLabel = "Scoped"
 
-    static func parse(_ data: Data) throws -> [UsageWindow] {
+    static func parse(_ data: Data, allowsSession: Bool = false) throws -> [UsageWindow] {
         let json: Any
         do {
             json = try JSONSerialization.jsonObject(with: data)
@@ -36,9 +35,9 @@ enum AnthropicUsageParser {
 
         let windows: [UsageWindow]
         if let limits = root["limits"] as? [Any] {
-            windows = parseCurrent(limits)
+            windows = parseCurrent(limits, allowsSession: allowsSession)
         } else {
-            windows = parseLegacy(root, rawData: data)
+            windows = parseLegacy(root, rawData: data, allowsSession: allowsSession)
         }
 
         guard !windows.isEmpty else {
@@ -49,7 +48,8 @@ enum AnthropicUsageParser {
 
     // MARK: - Current shape
 
-    private static func parseCurrent(_ limits: [Any]) -> [UsageWindow] {
+    private static func parseCurrent(_ limits: [Any], allowsSession: Bool) -> [UsageWindow] {
+        var session: UsageWindow?
         var weekly: UsageWindow?
         var scoped: [UsageWindow] = []
         var seenKeys = Set<String>()
@@ -60,6 +60,15 @@ enum AnthropicUsageParser {
 
             let candidate: UsageWindow?
             switch kind {
+            case "session" where allowsSession:
+                candidate = makeWindow(
+                    key: "5h",
+                    label: UsageWindow.label(forDurationSeconds: 18_000),
+                    duration: 18_000,
+                    percentValue: object["percent"],
+                    resetValue: object["resets_at"],
+                    resetPresent: object.keys.contains("resets_at")
+                )
             case "weekly_all":
                 candidate = makeWindow(
                     key: "7d",
@@ -86,12 +95,13 @@ enum AnthropicUsageParser {
             guard let window = candidate, !seenKeys.contains(window.key) else { continue }
             seenKeys.insert(window.key)
             switch kind {
+            case "session": session = window
             case "weekly_all": weekly = window
             default: scoped.append(window)
             }
         }
 
-        return assemble(weekly: weekly, scoped: scoped)
+        return assemble(session: session, weekly: weekly, scoped: scoped)
     }
 
     private static func scopeDisplayName(_ object: [String: Any]) -> String? {
@@ -102,7 +112,18 @@ enum AnthropicUsageParser {
 
     // MARK: - Legacy shape
 
-    private static func parseLegacy(_ root: [String: Any], rawData: Data) -> [UsageWindow] {
+    private static func parseLegacy(_ root: [String: Any], rawData: Data, allowsSession: Bool) -> [UsageWindow] {
+        var session: UsageWindow?
+        if allowsSession, let object = root["five_hour"] as? [String: Any] {
+            session = makeWindow(
+                key: "5h",
+                label: UsageWindow.label(forDurationSeconds: 18_000),
+                duration: 18_000,
+                percentValue: object["utilization"] ?? object["percent"],
+                resetValue: object["resets_at"],
+                resetPresent: object.keys.contains("resets_at")
+            )
+        }
         var weekly: UsageWindow?
 
         if let object = root["seven_day"] as? [String: Any] {
@@ -145,7 +166,7 @@ enum AnthropicUsageParser {
             }
         }
 
-        return assemble(weekly: weekly, scoped: scoped)
+        return assemble(session: session, weekly: weekly, scoped: scoped)
     }
 
     private static func keyOffset(_ key: String, in data: Data) -> Int {
@@ -161,8 +182,9 @@ enum AnthropicUsageParser {
 
     // MARK: - Shared
 
-    private static func assemble(weekly: UsageWindow?, scoped: [UsageWindow]) -> [UsageWindow] {
+    private static func assemble(session: UsageWindow?, weekly: UsageWindow?, scoped: [UsageWindow]) -> [UsageWindow] {
         var out: [UsageWindow] = []
+        if let session { out.append(session) }
         if let weekly { out.append(weekly) }
         out.append(contentsOf: scoped)
         return Array(out.prefix(maxWindows))

@@ -84,11 +84,14 @@ Rules that hold this seam in place:
   lane name turns that into a crash or a blank row.
 - Model-scoped windows take their label from the payload's own display name.
   Never hardcode a model name.
-- A provider can leave a retired window in its payload. Anthropic's usage
-  response still carries a `session` entry (legacy shape: `five_hour`) after
-  dropping the 5-hour limit; the Anthropic parser ignores it in both shapes
-  whatever its percent or reset, so Claude rows show no 5-hour window. The
-  adapter does this, never the UI.
+- A provider can leave a retired window in its payload. Anthropic's `session`
+  entry (legacy shape: `five_hour`) is suppressed by default, whatever its
+  percent or reset. Only a per-account provider profile deriving `team 5x`
+  admits a valid reported 5-hour window in either shape. Max 5x/20x, other
+  plans and unavailable profiles stay suppressed; weekly windows still work
+  when the bounded profile lookup fails. This policy lives in the adapter
+  and parser, never the UI. Synthetic profile tests are not live entitlement
+  evidence.
 - Adding another provider means a new case on `Provider`, a registry entry in
   `ProviderRegistry`, and an adapter under `Providers/`. If it needs anything
   in `UI/` or `App/`, the seam has leaked.

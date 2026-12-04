@@ -21,7 +21,7 @@ final class AntigravityLoginTests: XCTestCase {
         XCTAssertEqual(query["response_type"], "code")
         XCTAssertEqual(query["scope"], AntigravityEndpoints.scopes.joined(separator: " "))
         XCTAssertEqual(query["access_type"], "offline")
-        XCTAssertEqual(query["prompt"], "consent")
+        XCTAssertEqual(Set((query["prompt"] ?? "").split(separator: " ")), ["consent", "select_account"])
         XCTAssertEqual(query["code_challenge"], "challenge-123")
         XCTAssertEqual(query["code_challenge_method"], "S256")
         XCTAssertEqual(query["state"], "state-xyz")
