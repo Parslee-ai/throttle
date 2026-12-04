@@ -29,7 +29,9 @@ final class AntigravityProviderTests: XCTestCase {
         let client = AuthMockHTTPClient(responses: [
             HTTPResponse(statusCode: 200, headers: [:], body: profileData),
             HTTPResponse(statusCode: 200, headers: [:], body: summaryData),
+            HTTPResponse(statusCode: 200, headers: [:], body: try TestFixtures.data("antigravity-available-models")),
             HTTPResponse(statusCode: 200, headers: [:], body: Data(changed.utf8)),
+            HTTPResponse(statusCode: 200, headers: [:], body: try TestFixtures.data("antigravity-available-models")),
         ])
         let clock = TestClock(start: Self.fixedNow)
         let provider = AntigravityProvider(client: client, now: { clock.now() })
@@ -39,22 +41,22 @@ final class AntigravityProviderTests: XCTestCase {
         XCTAssertEqual(first.provider, .antigravity)
         XCTAssertEqual(first.state, .ok)
         XCTAssertEqual(first.planLabel, "AI Pro")
-        XCTAssertEqual(first.windows.count, 4)
+        XCTAssertEqual(first.windows.count, 6)
         XCTAssertNil(first.resetCreditsAvailable)
         XCTAssertNil(first.resetKinds)
 
         // Second poll reuses only projectID/plan, not the summary.
         await clock.advance(by: 60)
         let second = try await provider.fetchStatus(account: account, credential: makeCredential())
-        XCTAssertEqual(first.windows.first?.usedPercent ?? -1, 28, accuracy: 0.001)
-        XCTAssertEqual(second.windows.first?.usedPercent ?? -1, 69, accuracy: 0.001)
-        XCTAssertNotEqual(first.windows.first?.resetsAt, second.windows.first?.resetsAt)
+        XCTAssertEqual(first.windows.first { $0.key == "scoped:Primary Models:5h" }?.usedPercent ?? -1, 28, accuracy: 0.001)
+        XCTAssertEqual(second.windows.first { $0.key == "scoped:Primary Models:5h" }?.usedPercent ?? -1, 69, accuracy: 0.001)
+        XCTAssertNotEqual(first.windows.first { $0.key == "scoped:Primary Models:5h" }?.resetsAt, second.windows.first { $0.key == "scoped:Primary Models:5h" }?.resetsAt)
         XCTAssertEqual(second.fetchedAt, Self.fixedNow.addingTimeInterval(60))
         XCTAssertEqual(second.planLabel, "AI Pro")
-        XCTAssertEqual(client.requests.count, 3)
+        XCTAssertEqual(client.requests.count, 5)
         XCTAssertEqual(client.requests[0].url, AntigravityEndpoints.loadCodeAssist)
         XCTAssertEqual(client.requests[1].url, AntigravityEndpoints.quotaSummary)
-        XCTAssertEqual(client.requests[2].url, AntigravityEndpoints.quotaSummary)
+        XCTAssertEqual(client.requests[3].url, AntigravityEndpoints.quotaSummary)
         XCTAssertEqual(client.requests[1].value(forHTTPHeaderField: "User-Agent"), AntigravityEndpoints.accountUserAgent)
         let summaryBody = String(decoding: client.requests[1].httpBody ?? Data(), as: UTF8.self)
         XCTAssertTrue(summaryBody.contains("example-companion-project"))
@@ -191,6 +193,7 @@ final class AntigravityProviderTests: XCTestCase {
         let client = AuthMockHTTPClient(responses: [
             HTTPResponse(statusCode: 200, headers: [:], body: profileData),
             HTTPResponse(statusCode: 200, headers: [:], body: resetsData),
+            HTTPResponse(statusCode: 200, headers: [:], body: try TestFixtures.data("antigravity-available-models")),
             HTTPResponse(statusCode: 500, headers: [:], body: Data(echo500.utf8)),
             HTTPResponse(statusCode: 200, headers: [:], body: Data(#"{"quotaSummary":{}}"#.utf8)),
         ])
@@ -204,7 +207,7 @@ final class AntigravityProviderTests: XCTestCase {
         // Blocked kind sends nothing.
         let blocked = try await provider.useReset(account: account, credential: makeCredential(), attemptID: UUID(), choice: .weekly)
         XCTAssertEqual(blocked, .blocked(.usableOnlyAtLimit))
-        XCTAssertEqual(client.requests.count, 2)
+        XCTAssertEqual(client.requests.count, 3)
 
         // First attempt hits 500; IDs and tokens must be scrubbed from diagnostics.
         do {
@@ -223,14 +226,14 @@ final class AntigravityProviderTests: XCTestCase {
             _ = try await provider.useReset(account: account, credential: makeCredential(), attemptID: attemptID, choice: .weekly)
             XCTFail("expected invalidResponse")
         } catch UsageError.invalidResponse {}
-        XCTAssertEqual(client.requests.count, 3)
+        XCTAssertEqual(client.requests.count, 4)
 
         // Resending the same attemptID with the same choice succeeds with the pinned resetId.
         let outcome = try await provider.useReset(account: account, credential: makeCredential(), attemptID: attemptID, choice: .full)
         XCTAssertEqual(outcome, .reset)
-        XCTAssertEqual(client.requests.count, 4)
-        XCTAssertEqual(client.requests[3].url, AntigravityEndpoints.claimBankedReset)
-        let claimBody = try XCTUnwrap(JSONSerialization.jsonObject(with: client.requests[3].httpBody ?? Data()) as? [String: String])
+        XCTAssertEqual(client.requests.count, 5)
+        XCTAssertEqual(client.requests[4].url, AntigravityEndpoints.claimBankedReset)
+        let claimBody = try XCTUnwrap(JSONSerialization.jsonObject(with: client.requests[4].httpBody ?? Data()) as? [String: String])
         XCTAssertEqual(claimBody["project"], "example-companion-project")
         XCTAssertEqual(claimBody["resetId"], "reset-full-soon")
         XCTAssertEqual(claimBody["requestId"], attemptID.uuidString.lowercased())
@@ -239,7 +242,7 @@ final class AntigravityProviderTests: XCTestCase {
         await provider.accountDidSignIn(account.id)
         let retired = try await provider.useReset(account: account, credential: makeCredential(), attemptID: attemptID, choice: .full)
         XCTAssertEqual(retired, .notAvailable)
-        XCTAssertEqual(client.requests.count, 4)
+        XCTAssertEqual(client.requests.count, 5)
     }
 
     func testPermissionRefusalScrubsProjectIDFromErrorAndDiagnostics() async throws {
@@ -290,6 +293,7 @@ final class AntigravityProviderTests: XCTestCase {
         let client = AuthMockHTTPClient(responses: [
             HTTPResponse(statusCode: 200, headers: [:], body: profileData),
             HTTPResponse(statusCode: 200, headers: [:], body: Data(expiredSummary.utf8)),
+            HTTPResponse(statusCode: 200, headers: [:], body: try TestFixtures.data("antigravity-available-models")),
         ])
         let provider = AntigravityProvider(client: client, now: { Self.fixedNow })
         let status = try await provider.fetchStatus(account: makeAccount(), credential: makeCredential())
@@ -307,6 +311,7 @@ final class AntigravityProviderTests: XCTestCase {
         let client = AuthMockHTTPClient(responses: [
             HTTPResponse(statusCode: 200, headers: [:], body: profileData),
             HTTPResponse(statusCode: 200, headers: [:], body: resetsData),
+            HTTPResponse(statusCode: 200, headers: [:], body: try TestFixtures.data("antigravity-available-models")),
             HTTPResponse(statusCode: 429, headers: ["retry-after": "90"], body: Data(rateLimit429.utf8)),
             HTTPResponse(statusCode: 429, headers: [:], body: Data(noCredit429.utf8)),
             HTTPResponse(statusCode: 401, headers: [:], body: Data()),
@@ -351,6 +356,7 @@ final class AntigravityProviderTests: XCTestCase {
             HTTPResponse(statusCode: 200, headers: [:], body: modelsData),
             HTTPResponse(statusCode: 200, headers: [:], body: profileData),
             HTTPResponse(statusCode: 200, headers: [:], body: summaryData),
+            HTTPResponse(statusCode: 200, headers: [:], body: try TestFixtures.data("antigravity-available-models")),
         ])
         let provider = AntigravityProvider(client: client, now: { Self.fixedNow })
         let account = makeAccount()
@@ -361,13 +367,14 @@ final class AntigravityProviderTests: XCTestCase {
         // Sign-in forgets cached profile so the next fetch reads loadCodeAssist again.
         await provider.accountDidSignIn(account.id)
         let second = try await provider.fetchStatus(account: account, credential: makeCredential())
-        XCTAssertEqual(second.windows.count, 4)
+        XCTAssertEqual(second.windows.count, 6)
         XCTAssertEqual(client.requests.map(\.url), [
             AntigravityEndpoints.loadCodeAssist,
             AntigravityEndpoints.quotaSummary,
             AntigravityEndpoints.availableModels,
             AntigravityEndpoints.loadCodeAssist,
             AntigravityEndpoints.quotaSummary,
+            AntigravityEndpoints.availableModels,
         ])
     }
 }

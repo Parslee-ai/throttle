@@ -6,7 +6,7 @@ import OSLog
 ///
 /// The usage read never spends quota: `fetchStatus` only calls `loadCodeAssist`,
 /// `retrieveUserQuotaSummary`, and the read-only `fetchAvailableModels`
-/// fallback. The one spending call is `useReset`, which posts to
+/// inventory. The one spending call is `useReset`, which posts to
 /// `AntigravityEndpoints.claimBankedReset` only on an explicit, confirmed user
 /// action and never from a poll.
 struct AntigravityProvider: UsageProvider {
@@ -78,19 +78,14 @@ struct AntigravityProvider: UsageProvider {
 
         switch summaryResponse.statusCode {
         case 200:
-            if let summaryWindows = try? AntigravityUsageParser.parseSummary(summaryResponse.body) {
-                windows = summaryWindows
-                parsedResets = AntigravityResetParser.parse(summaryResponse.body)
-            } else {
-                // Summary returned 200 with no usable buckets: fall back to
-                // read-only `fetchAvailableModels`.
-                windows = try await readAvailableModels(
-                    accountID: account.id,
-                    projectID: projectID,
-                    credential: credential
-                )
-                parsedResets = AntigravityResetParser.parse(summaryResponse.body)
-            }
+            let summaryWindows = (try? AntigravityUsageParser.parseSummary(summaryResponse.body)) ?? []
+            // A summary can cover only one named pool. Inventory is required
+            // even then; its failure must reach the scheduler, never become OK.
+            let modelWindows = try await readAvailableModels(
+                accountID: account.id, projectID: projectID, credential: credential
+            )
+            windows = AntigravityUsageParser.bounded(summaryWindows + modelWindows)
+            parsedResets = AntigravityResetParser.parse(summaryResponse.body)
         case 404, 501:
             windows = try await readAvailableModels(
                 accountID: account.id,
@@ -154,7 +149,7 @@ struct AntigravityProvider: UsageProvider {
                 request: request,
                 response: response,
                 retryAfter: retryAfter(from: response),
-                message: "available-models fallback",
+                message: "available-models inventory",
                 hiding: projectID.map { [$0] } ?? []
             )
         }

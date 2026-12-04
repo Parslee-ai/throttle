@@ -13,7 +13,8 @@ struct UsageWindow: Codable, Hashable, Sendable {
     let usedPercent: Double
     /// When the window rolls over. `nil` when the provider omits it.
     let resetsAt: Date?
-    /// Length of the window in seconds, as reported by the provider.
+    /// Reported length in seconds. Zero means the provider did not report a
+    /// duration; the sentinel keeps older positive-duration caches compatible.
     let durationSeconds: Int
 
     /// Keys with this prefix are secondary, per-model lanes (ISC-73). The
@@ -52,6 +53,8 @@ struct UsageWindow: Codable, Hashable, Sendable {
     /// have turned individual lanes on and off without warning.
     static func label(forDurationSeconds seconds: Int) -> String {
         switch seconds {
+        case ...0:
+            return "Usage"
         case 18_000:
             return "5h"
         case 604_800:

@@ -7,26 +7,26 @@ final class AntigravityUsageParserTests: XCTestCase {
         let windows = try AntigravityUsageParser.parseSummary(data)
 
         XCTAssertEqual(windows.map(\.key), [
-            "5h",
-            "7d",
-            "lane:Partner Models:5h",
-            "lane:Partner Models:7d",
+            "scoped:Primary Models:5h",
+            "scoped:Primary Models:7d",
+            "scoped:Partner Models:5h",
+            "scoped:Partner Models:7d",
         ])
-        XCTAssertEqual(windows[0].label, "5h")
+        XCTAssertEqual(windows[0].label, "Primary Models")
         XCTAssertEqual(windows[0].usedPercent, 28, accuracy: 0.01)
         XCTAssertEqual(windows[0].durationSeconds, 18_000)
         XCTAssertNotNil(windows[0].resetsAt)
 
-        XCTAssertEqual(windows[1].label, "Weekly")
+        XCTAssertEqual(windows[1].label, "Primary Models")
         XCTAssertEqual(windows[1].usedPercent, 55, accuracy: 0.01)
         XCTAssertEqual(windows[1].durationSeconds, 604_800)
 
-        XCTAssertTrue(windows[2].isLane)
-        XCTAssertEqual(windows[2].label, "Partner Models 5h")
+        XCTAssertTrue(windows[2].isModelScoped)
+        XCTAssertEqual(windows[2].label, "Partner Models")
         XCTAssertEqual(windows[2].usedPercent, 10, accuracy: 0.01)
 
-        XCTAssertTrue(windows[3].isLane)
-        XCTAssertEqual(windows[3].label, "Partner Models Weekly")
+        XCTAssertTrue(windows[3].isModelScoped)
+        XCTAssertEqual(windows[3].label, "Partner Models")
         XCTAssertEqual(windows[3].usedPercent, 40, accuracy: 0.01)
     }
 
@@ -52,7 +52,7 @@ final class AntigravityUsageParserTests: XCTestCase {
         }
         """
         let windows = try AntigravityUsageParser.parseSummary(Data(json.utf8))
-        XCTAssertEqual(windows.map(\.key), ["7d", "scoped:Frontier Model"])
+        XCTAssertEqual(windows.map(\.key), ["scoped:Core:7d", "scoped:Frontier Model:7d"])
         XCTAssertTrue(windows[1].isModelScoped)
         XCTAssertEqual(windows[1].label, "Frontier Model")
         XCTAssertEqual(windows[1].usedPercent, 50, accuracy: 0.01)
@@ -81,9 +81,9 @@ final class AntigravityUsageParserTests: XCTestCase {
 
         XCTAssertEqual(windows.map(\.key), ["scoped:Alpha Pro", "scoped:Beta Flash"])
         XCTAssertEqual(windows[0].usedPercent, 20, accuracy: 0.01)
-        XCTAssertEqual(windows[0].durationSeconds, 18_000)
+        XCTAssertEqual(windows[0].durationSeconds, 0)
         XCTAssertEqual(windows[1].usedPercent, 65, accuracy: 0.01)
-        XCTAssertEqual(windows[1].durationSeconds, 18_000)
+        XCTAssertEqual(windows[1].durationSeconds, 0)
     }
 
     func testDurationParsingCoversCommonAndCustomUnits() {

@@ -33,3 +33,22 @@
 ## Exclusions
 
 No account migration, recovery of previously overwritten credentials, import redesign, account-ID deduplication redesign, new provider, quota endpoint, cache-busting, faster polling, universal restoration of retired Claude session windows, synthesized quota values, titlebar change, new screen or dependency is included.
+
+## Antigravity model quota correction (2026-12-04)
+
+- Refresh reads both the summary and model inventory for the same resolved credential/project. Named groups, including the first, remain scoped; distinct reported durations remain distinct. The inventory is not hidden by a valid partial summary.
+- Inventory quotaInfo is a proto3 message: a missing remaining_fraction scalar inside a present valid object means zero remaining. Missing quotaInfo is no reading; explicit null, boolean, malformed or out-of-range fraction is invalid. Summary remaining is a oneof and does not inherit this default.
+- Inventory provides no window duration. Persist zero as the provider-neutral unknown-duration sentinel; show a generic model label, not an invented five-hour or weekly label. Existing positive-duration cached windows still decode unchanged. Never infer duration from reset dates.
+- Deduplicate aliases only when label and quota state are equivalent. Keep differing same-name readings distinct, cap output deterministically and prioritize exhausted lanes over healthy lanes.
+- Both reads must succeed before publishing an OK reading. Inventory auth/rate-limit/transport/parser failures use existing scheduler semantics and retain last-good readings with their age. Summary unavailable (404/501) or unusable (200) may still use successful inventory. Profile caching, polling cadence and summary-derived banked-reset semantics remain unchanged.
+- Evidence requires hostile-fake two-account adapter → scheduler → AppModel Refresh with changed inventory, failure/backoff coverage, formatting/cache/reset regressions and an actual native Refresh click showing depleted named model quota in the isolated Debug app. Screenshots and real account information stay private.
+- A depleted unknown-duration inventory meter is not proof of exact parity with the official app’s weekly and five-hour meters. That mapping remains unproven; no hardcoded family mapping, speculative forceRefresh or quota-spending probe is allowed.
+
+Local correction evidence: paired scalar/scope tests reproduced 19 failures
+before implementation. A real Debug Refresh click subsequently displayed named
+depleted model readings in existing development accounts; screenshots remain
+private. This proves depleted unknown-duration inventory reaches the row, not
+exact official-client weekly/five-hour parity. Independent review, hosted CI and
+shipping remain pending. Normal poll 401 responses still become needs-login;
+only pre-fetch expiry resolution rotates tokens, while reset 401 retry semantics
+remain unchanged.

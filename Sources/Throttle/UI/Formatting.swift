@@ -82,6 +82,7 @@ enum Formatting {
     /// `5-hour`, `7-day`, `3-hour`, `2-day`: the window length as an
     /// adjective, derived from the reported length, never from a lane name.
     static func lengthPhrase(forDurationSeconds seconds: Int) -> String {
+        if seconds <= 0 { return "unknown-duration" }
         if seconds >= 86_400, seconds % 86_400 == 0 {
             return "\(seconds / 86_400)-day"
         }
@@ -94,6 +95,7 @@ enum Formatting {
     /// payload reported, such as `7-day Fable`. Lanes keep their own label.
     static func longLabel(for window: UsageWindow) -> String {
         if window.isLane { return window.label }
+        guard window.durationSeconds > 0 else { return window.isModelScoped ? window.label : "Usage limit" }
         let length = lengthPhrase(forDurationSeconds: window.durationSeconds)
         if window.isModelScoped { return "\(length) \(window.label)" }
         return "\(length) limit"
@@ -147,7 +149,11 @@ enum Formatting {
         scoped: [UsageWindow], session: [UsageWindow], weekly: [UsageWindow], others: [UsageWindow]
     ) {
         let primary = windows.filter { !$0.isLane }
-        let scoped = primary.filter(\.isModelScoped)
+        let scoped = primary.filter(\.isModelScoped).enumerated().sorted {
+            let left = $0.element.usedPercent > 99.5
+            let right = $1.element.usedPercent > 99.5
+            return left != right ? left : $0.offset < $1.offset
+        }.map(\.element)
         var rest = primary.filter { !$0.isModelScoped }
         var session: [UsageWindow] = []
         var weekly: [UsageWindow] = []
@@ -385,9 +391,14 @@ enum Formatting {
             return marker("—", band: .normal, dimmed: true)
         }
 
+        let scopedDurations = Dictionary(grouping: windows.filter(\.isModelScoped), by: \.label)
+            .mapValues { Set($0.map(\.durationSeconds)) }
         let segments = windows.map { window in
-            BarSegment(
-                text: "\(shortLabel(for: window)) \(percentText(used: window.usedPercent))",
+            let needsLength = window.isModelScoped && (scopedDurations[window.label]?.count ?? 0) > 1
+            let length = window.durationSeconds == 604_800 ? "WK" : UsageWindow.label(forDurationSeconds: window.durationSeconds)
+            let tag = shortLabel(for: window) + (needsLength ? " \(length)" : "")
+            return BarSegment(
+                text: "\(tag) \(percentText(used: window.usedPercent))",
                 band: Colors.band(for: window)
             )
         }

@@ -3,11 +3,12 @@
 A macOS menu bar app that shows how much of your Claude, Codex, and Antigravity
 subscription limits you have left, across every account you own, at a glance.
 
-All three providers meter usage in rolling windows. Claude has a weekly window
-and a separate weekly window per top-tier model. Codex has a weekly window plus
-occasional extra lanes. Antigravity reports rolling quota windows (typically
-5-hour and weekly) plus optional secondary model groups. Throttle shows whatever
-windows a provider reports and keeps every account in the menu bar.
+Claude has a weekly window and a separate weekly window per top-tier model.
+Codex has a weekly window plus occasional extra lanes. Antigravity reports named
+quota pools with their window lengths, alongside per-model quota with no reported
+window length. Throttle keeps those names and shows a duration only when the
+provider reports one; it does not guess five-hour or weekly limits for model
+quota. Every account stays in the menu bar.
 
 The bar shows one account at a time: the provider glyph, the account's number,
 and each window as a short tag with the percent left, such as
@@ -106,13 +107,13 @@ manual drag and Move up/down controls are not offered.
 
 ## What Throttle reads
 
-Throttle calls one usage endpoint per account per poll:
+Throttle reads these usage endpoints per account per poll:
 
 | Provider | Endpoint |
 | --- | --- |
 | Claude | `https://api.anthropic.com/api/oauth/usage` |
 | Codex | `https://chatgpt.com/backend-api/wham/usage` |
-| Antigravity | `https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` |
+| Antigravity | `https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` and `https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels` |
 
 **These endpoints are undocumented.** None of the vendors publishes or supports
 them; they can change shape or disappear without notice, and Throttle will show
@@ -120,8 +121,9 @@ an error on affected accounts until updated. This is the tradeoff for reading
 subscription usage when no official API exists.
 
 Claude requests identify as the Claude Code CLI (required for banked resets);
-Antigravity requests carry an Antigravity client header and fall back to
-`fetchAvailableModels` when the quota summary returns no buckets. Both are
+Antigravity requests carry an Antigravity client header and read model inventory
+alongside a successful quota summary, or on its own when the summary is
+unavailable or has no usable buckets. Both providers' client headers are
 undocumented and may stop working.
 
 Throttle polls every five minutes per account by default, never faster than

@@ -1,21 +1,9 @@
 import Foundation
 
-/// Turns `/v1internal:retrieveUserQuotaSummary` (and the fallback
-/// `/v1internal:fetchAvailableModels`) payloads into display-ready
-/// `UsageWindow`s.
-///
-/// Rules that match Claude and Codex:
-/// - Window lengths and labels are derived from the reported `window` value,
-///   never hardcoded.
-/// - Group or model names come strictly from the payload's own `displayName`.
-/// - Disabled buckets are skipped.
-/// - When the summary contains multiple groups, the first group provides the
-///   account's primary windows; each additional group becomes a model-scoped
-///   window when it holds a single bucket, or collapsible `lane:` windows when
-///   it holds multiple windows (matching OpenAI's `additional_rate_limits`),
-///   so the menu bar stays unambiguous and aligned.
+/// Combines reported summary scopes and per-model inventory without inferring
+/// quota duration or model families. Inventory QuotaInfo uses proto3 scalar
+/// defaults; summary remainingFraction is a oneof and requires presence.
 enum AntigravityUsageParser {
-    static let defaultWindowSeconds = 18_000
     static let weeklySeconds = 604_800
     static let maxWindows = 12
     static let maxLabelLength = 80
@@ -29,7 +17,7 @@ enum AntigravityUsageParser {
         if let groups = root["groups"] as? [Any], !groups.isEmpty {
             var activeGroups: [(name: String?, buckets: [[String: Any]])] = []
             for rawGroup in groups {
-                guard let group = rawGroup as? [String: Any],
+                guard let group = rawGroup as? [String: Any], !isDisabled(group),
                       let rawBuckets = group["buckets"] as? [Any] else { continue }
                 let usable = rawBuckets.compactMap { $0 as? [String: Any] }
                     .filter { !isDisabled($0) }
@@ -39,34 +27,22 @@ enum AntigravityUsageParser {
             }
 
             for (groupIndex, group) in activeGroups.enumerated() {
-                if groupIndex == 0 {
-                    // Primary group: unscoped windows derived from duration.
-                    let parsed = group.buckets.compactMap { parsePrimaryBucket($0) }
-                        .sorted { $0.durationSeconds < $1.durationSeconds }
-                    for window in parsed where seenKeys.insert(window.key).inserted {
-                        windows.append(window)
+                let parsed = group.buckets.compactMap { bucket in
+                    if let name = group.name {
+                        return parseScopedBucket(bucket, scopeName: name)
                     }
-                } else {
-                    let groupName = group.name ?? "Group \(groupIndex + 1)"
-                    if group.buckets.count == 1, let only = group.buckets.first {
-                        if let window = parseScopedBucket(only, scopeName: groupName),
-                           seenKeys.insert(window.key).inserted {
-                            windows.append(window)
-                        }
-                    } else {
-                        let lanes = group.buckets.compactMap { parseLaneBucket($0, groupName: groupName) }
-                            .sorted { $0.durationSeconds < $1.durationSeconds }
-                        for window in lanes where seenKeys.insert(window.key).inserted {
-                            windows.append(window)
-                        }
-                    }
+                    if groupIndex == 0 { return parsePrimaryBucket(bucket) }
+                    return parseScopedBucket(bucket, scopeName: "Group \(groupIndex + 1)")
+                }.sorted { $0.durationSeconds < $1.durationSeconds }
+                for window in parsed where seenKeys.insert(window.key).inserted {
+                    windows.append(window)
                 }
             }
         }
 
         // Top-level `buckets` (when `groups` is absent or empty, or for any
         // extra top-level buckets not already represented).
-        if windows.isEmpty, let rawBuckets = root["buckets"] as? [Any] {
+        if let rawBuckets = root["buckets"] as? [Any] {
             let active = rawBuckets.compactMap { $0 as? [String: Any] }
                 .filter { !isDisabled($0) }
             let parsed = active.compactMap { parsePrimaryBucket($0) }
@@ -79,57 +55,61 @@ enum AntigravityUsageParser {
         guard !windows.isEmpty else {
             throw UsageError.invalidResponse("no usable windows")
         }
-        return Array(windows.prefix(maxWindows))
+        return bounded(windows)
     }
 
-    /// Parses a fallback `FetchAvailableModelsResponse` JSON body whose
-    /// `models` map carries per-model `quotaInfo` (`remainingFraction` and
-    /// `resetTime`) and `displayName`. Models that share identical quota state
-    /// are kept in deterministic key order and deduplicated by label.
+    /// A present QuotaInfo message has an ordinary proto3 float: omission is
+    /// zero, not unavailable. Explicit invalid values never inherit that default.
     static func parseAvailableModels(_ data: Data) throws -> [UsageWindow] {
         let root = try decodeRootObject(data)
         guard let models = root["models"] as? [String: Any], !models.isEmpty else {
             throw UsageError.invalidResponse("no usable windows")
         }
-
         var windows: [UsageWindow] = []
+        var seenStates = Set<UsageWindow>()
         var seenKeys = Set<String>()
-
         for modelID in models.keys.sorted() {
-            guard let model = models[modelID] as? [String: Any] else { continue }
-            guard let quotaInfo = (model["quotaInfo"] as? [String: Any])
-                ?? (model["quota_info"] as? [String: Any]) else { continue }
-            guard let remaining = parseFraction(quotaInfo["remainingFraction"] ?? quotaInfo["remaining_fraction"]) else {
-                continue
-            }
-            let resetField = presentField(quotaInfo, "resetTime", "reset_time")
+            guard let model = models[modelID] as? [String: Any], !isDisabled(model),
+                  let quota = (model["quotaInfo"] as? [String: Any])
+                    ?? (model["quota_info"] as? [String: Any]) else { continue }
+            let fraction = presentField(quota, "remainingFraction", "remaining_fraction")
+            guard let remaining = fraction.present ? parseFraction(fraction.value) : 0 else { continue }
+            let reset = presentField(quota, "resetTime", "reset_time")
             let resetsAt: Date?
-            switch parseReset(resetField.value, present: resetField.present) {
+            switch parseReset(reset.value, present: reset.present) {
             case .absent: resetsAt = nil
             case .date(let date): resetsAt = date
             case .malformed: continue
             }
-
-            let duration = parseWindowDuration(stringField(quotaInfo, "window", "refreshWindowLabel", "refresh_window_label"))
-                ?? defaultWindowSeconds
             let label = boundedLabel(stringField(model, "displayName", "display_name")) ?? boundedLabel(modelID) ?? "Model"
-            let key = UsageWindow.scopedPrefix + label
-            guard seenKeys.insert(key).inserted else { continue }
-
-            let used = clampPercent((1.0 - remaining) * 100.0)
-            windows.append(UsageWindow(
-                key: key,
-                label: label,
-                usedPercent: used,
-                resetsAt: resetsAt,
-                durationSeconds: duration
-            ))
+            let baseKey = UsageWindow.scopedPrefix + label
+            let candidate = UsageWindow(key: baseKey, label: label,
+                                        usedPercent: clampPercent((1 - remaining) * 100),
+                                        resetsAt: resetsAt, durationSeconds: 0)
+            guard seenStates.insert(candidate).inserted else { continue }
+            // A same-name alias with different quota must not overwrite a lane.
+            var key = baseKey
+            var suffix = 2
+            while !seenKeys.insert(key).inserted {
+                key = "\(baseKey):\(suffix)"
+                suffix += 1
+            }
+            windows.append(UsageWindow(key: key, label: label, usedPercent: candidate.usedPercent,
+                                       resetsAt: resetsAt, durationSeconds: 0))
         }
+        guard !windows.isEmpty else { throw UsageError.invalidResponse("no usable windows") }
+        return bounded(windows)
+    }
 
-        guard !windows.isEmpty else {
-            throw UsageError.invalidResponse("no usable windows")
-        }
-        return Array(windows.prefix(maxWindows))
+    /// Keep readings that round to zero remaining before applying the cap,
+    /// including after merging
+    /// the two endpoints. Equal-priority readings retain deterministic wire order.
+    static func bounded(_ windows: [UsageWindow]) -> [UsageWindow] {
+        Array(windows.enumerated().sorted {
+            let left = $0.element.usedPercent > 99.5
+            let right = $1.element.usedPercent > 99.5
+            return left != right ? left : $0.offset < $1.offset
+        }.prefix(maxWindows).map(\.element))
     }
 
     // MARK: - Duration parsing
@@ -183,7 +163,10 @@ enum AntigravityUsageParser {
     /// Stable key for a duration: `"5h"`, `"7d"`, or `<n>h` / `<n>d`.
     static func durationKey(forSeconds seconds: Int) -> String {
         if seconds == weeklySeconds { return "7d" }
-        return UsageWindow.label(forDurationSeconds: seconds).lowercased()
+        if seconds <= 0 { return "unknown" }
+        if seconds % 86_400 == 0 { return "\(seconds / 86_400)d" }
+        if seconds % 3_600 == 0 { return "\(seconds / 3_600)h" }
+        return "\(seconds)s"
     }
 
     // MARK: - Bucket builders
@@ -204,21 +187,8 @@ enum AntigravityUsageParser {
     private static func parseScopedBucket(_ bucket: [String: Any], scopeName: String) -> UsageWindow? {
         guard let core = parseBucketCore(bucket) else { return nil }
         return UsageWindow(
-            key: UsageWindow.scopedPrefix + scopeName,
+            key: UsageWindow.scopedPrefix + scopeName + ":" + durationKey(forSeconds: core.duration),
             label: scopeName,
-            usedPercent: core.usedPercent,
-            resetsAt: core.resetsAt,
-            durationSeconds: core.duration
-        )
-    }
-
-    private static func parseLaneBucket(_ bucket: [String: Any], groupName: String) -> UsageWindow? {
-        guard let core = parseBucketCore(bucket) else { return nil }
-        let suffixKey = durationKey(forSeconds: core.duration)
-        let suffixLabel = UsageWindow.label(forDurationSeconds: core.duration)
-        return UsageWindow(
-            key: "\(UsageWindow.lanePrefix)\(groupName):\(suffixKey)",
-            label: "\(groupName) \(suffixLabel)",
             usedPercent: core.usedPercent,
             resetsAt: core.resetsAt,
             durationSeconds: core.duration
@@ -245,36 +215,13 @@ enum AntigravityUsageParser {
 
         let windowText = stringField(bucket, "window", "refreshWindowLabel", "refresh_window_label")
         let duration = parseWindowDuration(windowText)
-            ?? inferDuration(fromBucket: bucket)
-            ?? defaultWindowSeconds
+            ?? 0
 
         return BucketCore(
             usedPercent: clampPercent((1.0 - remaining) * 100.0),
             resetsAt: resetsAt,
             duration: duration
         )
-    }
-
-    /// Secondary hint when `window` is omitted on a bucket: look for a clear
-    /// duration token inside `bucketId` or `displayName` (such as `5h`, `7d`,
-    /// `weekly`), never hardcoding a model or vendor lane name.
-    private static func inferDuration(fromBucket bucket: [String: Any]) -> Int? {
-        let candidates = [
-            stringField(bucket, "bucketId", "bucket_id", "id"),
-            stringField(bucket, "displayName", "display_name"),
-        ].compactMap { $0?.lowercased() }
-        for text in candidates {
-            if text.contains("weekly") || text.contains("7d") || text.contains("7-day") {
-                return weeklySeconds
-            }
-            if text.contains("5h") || text.contains("5-hour") {
-                return 18_000
-            }
-            if text.contains("24h") || text.contains("daily") || text.contains("1d") {
-                return 86_400
-            }
-        }
-        return nil
     }
 
     // MARK: - Primitive parsers

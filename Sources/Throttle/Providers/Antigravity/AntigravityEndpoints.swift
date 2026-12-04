@@ -24,8 +24,8 @@ enum AntigravityEndpoints {
     /// Read-only quota summary for the signed-in Google account, carrying
     /// quota groups, buckets, and banked quota resets.
     static let quotaSummary = URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary")!
-    /// Read-only fallback model inventory with per-model `quotaInfo` when the
-    /// quota summary endpoint returns 404/501 or no usable buckets.
+    /// Read-only model inventory with per-model `quotaInfo`, read alongside
+    /// every successful summary and when summary is unavailable or unusable.
     static let availableModels = URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels")!
     /// Spends one banked quota reset: the only endpoint here that spends
     /// anything. Called only from `AntigravityProvider.useReset`.
