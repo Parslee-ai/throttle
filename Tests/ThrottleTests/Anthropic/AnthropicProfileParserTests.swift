@@ -17,6 +17,7 @@ final class AnthropicProfileParserTests: XCTestCase {
         XCTAssertEqual(AnthropicProfileParser.planLabel(organizationType: "claude_pro", rateLimitTier: nil), "pro")
         XCTAssertEqual(AnthropicProfileParser.planLabel(organizationType: "claude_pro", rateLimitTier: "default_claude_ai"), "pro")
         XCTAssertEqual(AnthropicProfileParser.planLabel(organizationType: "claude_team", rateLimitTier: nil), "team")
+        XCTAssertEqual(AnthropicProfileParser.planLabel(organizationType: "claude_team", rateLimitTier: "default_claude_team_5x"), "team 5x")
         XCTAssertEqual(AnthropicProfileParser.planLabel(organizationType: "claude_enterprise", rateLimitTier: nil), "enterprise")
         // An unknown type passes through the same way.
         XCTAssertEqual(AnthropicProfileParser.planLabel(organizationType: "claude_studio_plus", rateLimitTier: "tier_3x"), "studio_plus 3x")

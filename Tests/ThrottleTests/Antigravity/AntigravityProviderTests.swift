@@ -23,12 +23,16 @@ final class AntigravityProviderTests: XCTestCase {
     func testFetchStatusCachesLoadCodeAssistAndParsesSummary() async throws {
         let profileData = try TestFixtures.data("antigravity-load-code-assist")
         let summaryData = try TestFixtures.data("antigravity-quota-summary")
+        let changed = String(decoding: summaryData, as: UTF8.self)
+            .replacingOccurrences(of: "0.72", with: "0.31")
+            .replacingOccurrences(of: "2026-12-01T21:00:00Z", with: "2026-12-02T02:00:00Z")
         let client = AuthMockHTTPClient(responses: [
             HTTPResponse(statusCode: 200, headers: [:], body: profileData),
             HTTPResponse(statusCode: 200, headers: [:], body: summaryData),
-            HTTPResponse(statusCode: 200, headers: [:], body: summaryData),
+            HTTPResponse(statusCode: 200, headers: [:], body: Data(changed.utf8)),
         ])
-        let provider = AntigravityProvider(client: client, now: { Self.fixedNow })
+        let clock = TestClock(start: Self.fixedNow)
+        let provider = AntigravityProvider(client: client, now: { clock.now() })
         let account = makeAccount()
 
         let first = try await provider.fetchStatus(account: account, credential: makeCredential())
@@ -39,8 +43,13 @@ final class AntigravityProviderTests: XCTestCase {
         XCTAssertNil(first.resetCreditsAvailable)
         XCTAssertNil(first.resetKinds)
 
-        // Second poll reuses cached projectID/plan without calling loadCodeAssist again.
+        // Second poll reuses only projectID/plan, not the summary.
+        await clock.advance(by: 60)
         let second = try await provider.fetchStatus(account: account, credential: makeCredential())
+        XCTAssertEqual(first.windows.first?.usedPercent ?? -1, 28, accuracy: 0.001)
+        XCTAssertEqual(second.windows.first?.usedPercent ?? -1, 69, accuracy: 0.001)
+        XCTAssertNotEqual(first.windows.first?.resetsAt, second.windows.first?.resetsAt)
+        XCTAssertEqual(second.fetchedAt, Self.fixedNow.addingTimeInterval(60))
         XCTAssertEqual(second.planLabel, "AI Pro")
         XCTAssertEqual(client.requests.count, 3)
         XCTAssertEqual(client.requests[0].url, AntigravityEndpoints.loadCodeAssist)
